@@ -236,6 +236,83 @@ def test_dump_empire(client, session, base_universe):
 
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
 @pytest.mark.usefixtures("authenticate_as_user")
+def test_dump_works(client, session, base_universe):
+    """
+    La vue d'empire avec ses chantiers, pour le rail des orbites et le panneau
+    « Works » du client.
+
+    Trois mondes, trois systemes, un par branche de ce que le client en tire :
+
+      · A et B, chacun un chantier de batiment, de durees nettement
+        differentes — le panneau trie par temps restant, et un ordre qui
+        tiendrait a quelques secondes ne prouverait rien ;
+      · C, aucun chantier et un batiment abordable : le « monde au repos ».
+
+    Les chantiers partent par la VRAIE route d'amelioration, jamais inseres a
+    la main : c'est la forme de l'evenement qu'elle rend — `eventType`,
+    `extraArgs`, les dates — que le client lit, et une ligne posee par le
+    modele pourrait diverger de ce que la route ecrit.
+    """
+    user = me(session, base_universe)
+
+    # A : le monde de depart. Un extracteur deja au niveau 3, pour que son
+    # niveau suivant dure nettement plus que celui de B (5 × 3^3 contre 5 × 3^0
+    # secondes, avant reglages). La centrale large couvre l'energie qu'il
+    # consomme deja ET celle que le niveau 4 exige.
+    first = user.territories[0]
+    first.archetype = PlanetArchetype.telluric
+    first.add(type=BuildingType.power_station, amount=8)
+    first.add(type=BuildingType.mater_extractor, amount=3)
+    first.iron, first.carbon, first.silicium = 10 ** 7, 10 ** 7, 10 ** 7
+    session.commit()
+
+    # B : un autre systeme, l'extracteur au niveau zero.
+    second = world(session, base_universe, PlanetArchetype.telluric, position=4)
+    second.assign(user=user)
+    second.is_capital = False
+    second.add(type=BuildingType.power_station, amount=1)
+    session.commit()
+
+    # C : un troisieme systeme, de quoi construire et rien en cours. La
+    # centrale fournit l'energie que l'extracteur exige : sans elle, le monde
+    # serait « en attente » et non « au repos ».
+    idle = world(session, base_universe, PlanetArchetype.telluric, position=5)
+    idle.assign(user=user)
+    idle.is_capital = False
+    idle.add(type=BuildingType.power_station, amount=1)
+    session.commit()
+
+    # Des noms poses a la main : `System.create` n'en donne aucun, et le
+    # panneau affiche le systeme de chaque chantier. Trois `None` passeraient
+    # pour « le meme systeme » et ne prouveraient rien de la colonne.
+    for territory, label in ((first, 'Achernar'), (second, 'Betelgeuse'), (idle, 'Capella')):
+        territory.system.name = label
+    session.commit()
+
+    for territory in (first, second):
+        answer = client.post('/api/territory/%d/mater_extractor' % territory.id)
+        assert answer.status_code == 200, answer.json
+
+    # Un corps vide, comme le client (`RestClient.Post(url, null)`).
+    answer = client.post('/api/galaxy/%s/empire' % base_universe['galaxy'].name)
+    assert answer.status_code == 200, answer.json
+
+    worlds = {w['id']: w for w in answer.json['worlds']}
+    # Le controle du client compte trois mondes : un monde de plus, venu de
+    # l'univers de base, y serait un « au repos » qu'on n'a pas pose.
+    assert set(worlds) == {first.id, second.id, idle.id}, sorted(worlds)
+    works ={tid: [e for e in worlds[tid]['events'] if e['eventType'] == 'building']
+             for tid in (first.id, second.id, idle.id)}
+    assert len(works[first.id]) == 1 and len(works[second.id]) == 1
+    assert not works[idle.id], "le monde au repos ne doit rien construire"
+    assert works[first.id][0]['finishingAt'] != works[second.id][0]['finishingAt'], \
+        "deux chantiers de meme duree ne donnent aucun ordre a prouver"
+    assert worlds[first.id]['system']['name'] != worlds[second.id]['system']['name']
+    write('galaxy-empire.json', answer.json)
+
+
+@pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
+@pytest.mark.usefixtures("authenticate_as_user")
 def test_dump_claims(client, session, base_universe):
     """
     Les offres de prise d'un systeme, pour `PlanetContextWiringCheck`.

@@ -53,6 +53,13 @@ const ICONS = {
     + '<path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
   logout: P('<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/>'
     + '<path d="M16 8l4 4-4 4"/><path d="M20 12H10"/>'),
+  research: P('<circle cx="12" cy="12" r="2.4"/>'
+    + '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>'
+    + '<path d="M6.5 6.5 9 9M15 15l2.5 2.5M17.5 6.5 15 9M9 15l-2.5 2.5"/>'),
+  /* La vue d'empire : un tableau de bord, pas une carte. Quatre cases — ce
+     qu'on vient y faire est de regarder tous ses mondes cote a cote. */
+  empire: P('<rect x="3" y="4" width="7.5" height="7"/><rect x="13.5" y="4" width="7.5" height="7"/>'
+    + '<rect x="3" y="14" width="7.5" height="6"/><rect x="13.5" y="14" width="7.5" height="6"/>'),
   sliders: P('<path d="M4 7h10M18 7h2"/><path d="M4 17h4M12 17h8"/>'
     + '<circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
 };
@@ -63,20 +70,38 @@ export function icon(name) {
   return ICONS[name] || FALLBACK;
 }
 
+/* Les six billes de planete : clair, teinte, ombre.
+
+   Publiees a part du degrade CSS parce qu'un SECOND lecteur en a besoin : la
+   carte de la galaxie peint les mondes d'un systeme en SVG, ou un
+   `radial-gradient` CSS n'a pas cours. Deux tables de couleurs auraient fini
+   par diverger, et le meme monde n'aurait pas eu la meme bille selon l'ecran
+   ou on le regarde. */
+const PLANET_PALETTES = [
+  ['#E0A868', '#8A4E1E', '#3A1E08'],
+  ['#9FD8E8', '#3E7E96', '#12303E'],
+  ['#C9D3D8', '#6B7A82', '#242D33'],
+  ['#F2E2B8', '#C08A3E', '#5A3A12'],
+  ['#B8D8B0', '#4E7E52', '#1E3A22'],
+  ['#D9B8E8', '#7A4E96', '#301240'],
+];
+
+/* Où se pose la lumière sur la bille, en pourcentage de son diamètre. La même
+   des deux côtés : c'est ce qui fait reconnaître un monde d'une vue à
+   l'autre. */
+export function planetPalette(seed) {
+  const n = Math.abs(Math.round(Number(seed) || 0));
+  return {
+    colors: PLANET_PALETTES[n % PLANET_PALETTES.length],
+    x: 28 + ((n * 7) % 12),
+    y: 24 + ((n * 11) % 12),
+  };
+}
+
 /* Dégradé de planète déterministe : même territoire, même bille. */
 export function planetGradient(seed) {
-  const palettes = [
-    ['#E0A868', '#8A4E1E', '#3A1E08'],
-    ['#9FD8E8', '#3E7E96', '#12303E'],
-    ['#C9D3D8', '#6B7A82', '#242D33'],
-    ['#F2E2B8', '#C08A3E', '#5A3A12'],
-    ['#B8D8B0', '#4E7E52', '#1E3A22'],
-    ['#D9B8E8', '#7A4E96', '#301240'],
-  ];
-  const p = palettes[Math.abs(seed) % palettes.length];
-  const x = 28 + ((Math.abs(seed) * 7) % 12);
-  const y = 24 + ((Math.abs(seed) * 11) % 12);
-  return `radial-gradient(circle at ${x}% ${y}%,${p[0]},${p[1]} 56%,${p[2]})`;
+  const { colors, x, y } = planetPalette(seed);
+  return `radial-gradient(circle at ${x}% ${y}%,${colors[0]},${colors[1]} 56%,${colors[2]})`;
 }
 
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];

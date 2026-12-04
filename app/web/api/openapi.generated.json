@@ -15,6 +15,310 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/admin/audit": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "actions": {},
+                    "entries": {},
+                    "page": {},
+                    "pages": {},
+                    "retention_days": {},
+                    "size": {},
+                    "total": {}
+                  },
+                  "required": [
+                    "entries",
+                    "total",
+                    "page",
+                    "size",
+                    "pages",
+                    "actions",
+                    "retention_days"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A page of audit entries, newest first"
+          },
+          "400": {
+            "description": "Invalid filter"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Administrator access is required"
+          }
+        },
+        "summary": "Audit trail: what players asked for and what the server answered",
+        "tags": [
+          "Administration"
+        ]
+      }
+    },
+    "/api/admin/audit/purge": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "days": {
+                    "description": "Entries older than this are deleted. Defaults to the configured retention.",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "days": {},
+                    "removed": {}
+                  },
+                  "required": [
+                    "removed",
+                    "days"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Number of entries removed"
+          },
+          "400": {
+            "description": "Invalid number of days"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Administrator access is required"
+          }
+        },
+        "summary": "Delete audit entries older than a number of days",
+        "tags": [
+          "Administration"
+        ]
+      }
+    },
+    "/api/admin/players": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "players": {}
+                  },
+                  "required": [
+                    "players"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Players"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Administrator access is required"
+          }
+        },
+        "summary": "Account names and ids, to populate the audit filter",
+        "tags": [
+          "Administration"
+        ]
+      }
+    },
+    "/api/admin/schema": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "command": {
+                      "type": "string"
+                    },
+                    "head": {},
+                    "message": {},
+                    "pending": {},
+                    "revision": {},
+                    "state": {},
+                    "up_to_date": {}
+                  },
+                  "required": [
+                    "state",
+                    "revision",
+                    "head",
+                    "pending",
+                    "up_to_date",
+                    "message",
+                    "command"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Schema state, current revision, head, and what is left to play"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Administrator access is required"
+          }
+        },
+        "summary": "Database schema revision against the repository migrations",
+        "tags": [
+          "Administration"
+        ]
+      }
+    },
+    "/api/admin/settings": {
+      "get": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "settings": {
+                    "description": "Setting keys to change. A value equal to the default clears the override.",
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "defaults": {},
+                    "overrides": {},
+                    "parameters": {},
+                    "settings": {},
+                    "updated_at": {}
+                  },
+                  "required": [
+                    "settings",
+                    "defaults",
+                    "overrides",
+                    "parameters",
+                    "updated_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Settings, defaults, overrides and parameter descriptions"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Administrator access is required"
+          }
+        },
+        "summary": "Server-wide settings, with their description and bounds",
+        "tags": [
+          "Administration"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "defaults": {},
+                    "parameters": {},
+                    "settings": {}
+                  },
+                  "required": [
+                    "settings",
+                    "defaults",
+                    "parameters"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "POST /api/admin/settings"
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "defaults": {},
+                    "parameters": {},
+                    "settings": {}
+                  },
+                  "required": [
+                    "settings",
+                    "defaults",
+                    "parameters"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "PUT /api/admin/settings"
+      }
+    },
     "/api/auth": {
       "get": {
         "responses": {
@@ -148,6 +452,201 @@
           }
         },
         "summary": "Get own user profile",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/auth/session": {
+      "post": {
+        "description": "Using a token pushes its deadline back: a player who plays never sees the form again, an abandoned machine stops opening sessions on its own. Unknown, revoked and expired tokens all answer alike.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "device": {},
+                    "user": {}
+                  },
+                  "required": [
+                    "device",
+                    "user"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Session opened"
+          },
+          "401": {
+            "description": "Invalid token"
+          },
+          "429": {
+            "description": "Too many attempts"
+          }
+        },
+        "summary": "Reopen a session from a device token",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/auth/token": {
+      "post": {
+        "description": "The token is returned once and only once: the server keeps nothing but its digest. Store it on the device and present it to /api/auth/session on later starts, so the password is never asked again. Opens a session too, so a first sign-in is a single round trip.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "device": {
+                    "description": "Label shown in the device list",
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "device": {},
+                    "token": {},
+                    "user": {}
+                  },
+                  "required": [
+                    "token",
+                    "device",
+                    "user"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Token issued, session opened"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          },
+          "429": {
+            "description": "Too many attempts"
+          }
+        },
+        "summary": "Exchange credentials for a device token",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/auth/token/{token_id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Device disconnected"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "No such device"
+          }
+        },
+        "summary": "Disconnect one device",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/auth/tokens": {
+      "delete": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "revoked": {}
+                  },
+                  "required": [
+                    "revoked"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "DELETE /api/auth/tokens"
+      },
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "devices": {}
+                  },
+                  "required": [
+                    "devices"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Registered devices"
+          },
+          "401": {
+            "description": "Not authorized"
+          }
+        },
+        "summary": "List the devices that can open a session",
         "tags": [
           "Authentication"
         ]
@@ -749,6 +1248,70 @@
         ]
       }
     },
+    "/api/galaxy/{name}/empire": {
+      "post": {
+        "description": "One read for a whole empire in a galaxy. POST because each world is caught up before being serialized, exactly like /api/territory/<id>/update: resources are credited when a world is looked at, so a listing without the catch-up would report the stocks of the last visit. Each world carries its buildings, the defenses posed, the running yards (events) and what holds its orbit (orbit). The body may carry `player` to read the empire of ANOTHER player, which only a moderator of this galaxy may do; the answer says whose empire it is (player), whether it is read as a referee (moderating), and whether one may pick another (can_moderate).",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "can_moderate": {},
+                    "galaxy_name": {},
+                    "moderating": {},
+                    "player": {},
+                    "worlds": {}
+                  },
+                  "required": [
+                    "galaxy_name",
+                    "player",
+                    "moderating",
+                    "can_moderate",
+                    "worlds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Worlds of this galaxy"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Moderation of this galaxy is required"
+          },
+          "404": {
+            "description": "Galaxy or player does not exists"
+          }
+        },
+        "summary": "Every world a player holds in this galaxy, caught up",
+        "tags": [
+          "Territories"
+        ]
+      }
+    },
     "/api/galaxy/{name}/fleets": {
       "get": {
         "parameters": [
@@ -851,6 +1414,143 @@
         "summary": "List the star lanes of a galaxy, the network fleets travel on",
         "tags": [
           "Galaxy"
+        ]
+      }
+    },
+    "/api/galaxy/{name}/players": {
+      "get": {
+        "description": "The list a moderator picks from to open a player's empire. Restricted to a moderator of this galaxy, and to administrators. A name and a world count, nothing more: enough to point at someone, not an account sheet.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "galaxy_name": {},
+                    "players": {}
+                  },
+                  "required": [
+                    "galaxy_name",
+                    "players"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Players of this galaxy"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Moderation of this galaxy is required"
+          },
+          "404": {
+            "description": "Galaxy does not exists"
+          }
+        },
+        "summary": "Who holds something in this galaxy (moderation)",
+        "tags": [
+          "Territories"
+        ]
+      }
+    },
+    "/api/galaxy/{name}/research": {
+      "post": {
+        "description": "A player's tree, read by a referee. Same payload as GET /api/technologies -- the same function builds it, and a referee reading anything else would be refereeing something else -- plus who it belongs to (player), whether it is read as a referee (moderating), and whether one may pick another (can_moderate). The body may carry `player`; without it, it is one's own tree and the route does no more than the ordinary read. POST so the player's name travels in the body rather than through a proxy's access log.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "The player's state in the tree"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Moderation of this galaxy is required"
+          },
+          "404": {
+            "description": "Galaxy or player does not exists"
+          }
+        },
+        "summary": "A player's technology tree, read by a referee",
+        "tags": [
+          "Technologies"
+        ]
+      }
+    },
+    "/api/galaxy/{name}/research/grant": {
+      "post": {
+        "description": "Place or take back research levels, instantly and for free. The counterpart of /api/territory/<id>/grant for what hangs on no world. Nothing is charged, no slot is taken, no prerequisite is required -- a referee who had to climb a whole branch to hand out its summit would never repair anything. What still holds is the node's CEILING: a level beyond its maximum exists in no effect table. Body: player, name (the node), a signed amount, and choice for a doctrine. Brought back to zero, a doctrine returns its way to the player. Restricted to a moderator of this galaxy, and the player must hold something in it -- research follows a player across every galaxy, so the right to touch it must be anchored where he actually plays. Writes a moderation.grant line.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "The player's whole tree, after the gesture"
+          },
+          "400": {
+            "description": "Zero or oversized amount, missing player, or a player who holds nothing here"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Moderation of this galaxy is required"
+          },
+          "404": {
+            "description": "Unknown technology"
+          }
+        },
+        "summary": "Place or take back research levels, instantly and for free",
+        "tags": [
+          "Technologies"
         ]
       }
     },
@@ -1152,6 +1852,34 @@
         ]
       }
     },
+    "/api/server": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "announcement": {},
+                    "registration_open": {}
+                  },
+                  "required": [
+                    "announcement",
+                    "registration_open"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Public server information"
+          }
+        },
+        "summary": "What a visitor may know before signing in: announcement, and whether registration is open",
+        "tags": [
+          "Administration"
+        ]
+      }
+    },
     "/api/system/{id}": {
       "get": {
         "parameters": [
@@ -1406,13 +2134,13 @@
       "get": {
         "responses": {
           "200": {
-            "description": "Technology list"
+            "description": "Research state"
           },
           "401": {
             "description": "Not authorized"
           }
         },
-        "summary": "Get current user technologies",
+        "summary": "Current user research state: levels, pending research, data pool and slots",
         "tags": [
           "Technologies"
         ]
@@ -1422,41 +2150,97 @@
       "get": {
         "responses": {
           "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "properties": {
-                      "createdAt": {},
-                      "details": {},
-                      "eventType": {},
-                      "extraArgs": {},
-                      "finishingAt": {},
-                      "id": {},
-                      "updatedAt": {}
-                    },
-                    "required": [
-                      "id",
-                      "eventType",
-                      "extraArgs",
-                      "details",
-                      "createdAt",
-                      "updatedAt",
-                      "finishingAt"
-                    ],
-                    "type": "object"
-                  },
-                  "type": "array"
-                }
-              }
-            },
             "description": "Pending events"
           },
           "401": {
             "description": "Not authorized"
           }
         },
-        "summary": "Get pending technology events",
+        "summary": "Pending research events only",
+        "tags": [
+          "Technologies"
+        ]
+      }
+    },
+    "/api/technologies/tree": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Technology tree catalogue"
+          },
+          "401": {
+            "description": "Not authorized"
+          }
+        },
+        "summary": "Static technology tree: branches, tiers, nodes, costs and effects",
+        "tags": [
+          "Technologies"
+        ]
+      }
+    },
+    "/api/technology/queue/{event_id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled research event"
+          },
+          "400": {
+            "description": "No such research in progress"
+          },
+          "401": {
+            "description": "Not authorized"
+          }
+        },
+        "summary": "Cancel a running research, refunding half of what was spent",
+        "tags": [
+          "Technologies"
+        ]
+      }
+    },
+    "/api/technology/{name}": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Research event"
+          },
+          "400": {
+            "description": "Refused: unknown node, missing prerequisite, no free slot or not enough resources"
+          },
+          "401": {
+            "description": "Not authorized"
+          }
+        },
+        "summary": "Start researching the next level. Body may carry {\"choice\": \"...\"} for a doctrine node",
         "tags": [
           "Technologies"
         ]
@@ -1494,7 +2278,7 @@
         },
         "responses": {
           "200": {
-            "description": "Technology event"
+            "description": "Research event"
           },
           "400": {
             "description": "Bad request"
@@ -1503,7 +2287,7 @@
             "description": "Not authorized"
           }
         },
-        "summary": "Increase technology for a territory",
+        "summary": "Deprecated: same as POST /api/technology/{name}. The territory is ignored, research is paid empire-wide",
         "tags": [
           "Technologies"
         ]
@@ -1560,13 +2344,18 @@
                     "archetype_label": {},
                     "buildings": {},
                     "characteristics": {},
+                    "claim": {},
+                    "construction": {},
                     "deposits": {},
                     "energy_factor": {},
                     "galaxy_name": {},
                     "habitability": {},
                     "habitability_factor": {},
+                    "holding": {},
                     "id": {},
+                    "is_capital": {},
                     "name": {},
+                    "orbital": {},
                     "population_capacity": {},
                     "population_growth": {},
                     "position": {},
@@ -1595,6 +2384,11 @@
                     "yields",
                     "resources",
                     "upkeep",
+                    "claim",
+                    "construction",
+                    "holding",
+                    "orbital",
+                    "is_capital",
                     "stability",
                     "habitability",
                     "habitability_factor",
@@ -1647,13 +2441,18 @@
                     "archetype_label": {},
                     "buildings": {},
                     "characteristics": {},
+                    "claim": {},
+                    "construction": {},
                     "deposits": {},
                     "energy_factor": {},
                     "galaxy_name": {},
                     "habitability": {},
                     "habitability_factor": {},
+                    "holding": {},
                     "id": {},
+                    "is_capital": {},
                     "name": {},
+                    "orbital": {},
                     "population_capacity": {},
                     "population_growth": {},
                     "position": {},
@@ -1682,6 +2481,11 @@
                     "yields",
                     "resources",
                     "upkeep",
+                    "claim",
+                    "construction",
+                    "holding",
+                    "orbital",
+                    "is_capital",
                     "stability",
                     "habitability",
                     "habitability_factor",
@@ -1732,13 +2536,18 @@
                     "archetype_label": {},
                     "buildings": {},
                     "characteristics": {},
+                    "claim": {},
+                    "construction": {},
                     "deposits": {},
                     "energy_factor": {},
                     "galaxy_name": {},
                     "habitability": {},
                     "habitability_factor": {},
+                    "holding": {},
                     "id": {},
+                    "is_capital": {},
                     "name": {},
+                    "orbital": {},
                     "population_capacity": {},
                     "population_growth": {},
                     "position": {},
@@ -1767,6 +2576,11 @@
                     "yields",
                     "resources",
                     "upkeep",
+                    "claim",
+                    "construction",
+                    "holding",
+                    "orbital",
+                    "is_capital",
                     "stability",
                     "habitability",
                     "habitability_factor",
@@ -1877,6 +2691,52 @@
         ]
       }
     },
+    "/api/territory/{territory_id}/grant": {
+      "post": {
+        "description": "A referee's gesture: repair a game, give back what an anomaly ate, try out a balance pass. No cost, no yard, no technology prerequisite -- only the rule of PLACE still holds, since a world that cannot carry something would produce nothing from it. Body: kind (building, defense or ship), name (the enum member), and a signed amount -- negative takes back, never below zero. Restricted to a moderator of the galaxy the world belongs to. Every call writes a moderation.grant line naming the target, the world, the element and the amount. Answers with the whole world, in the shape of the empire view.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "territory_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "The world, after the gesture"
+          },
+          "400": {
+            "description": "Unknown element, zero or oversized amount, or a world that cannot carry it"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "403": {
+            "description": "Moderation of this galaxy is required"
+          },
+          "404": {
+            "description": "Territory does not exists"
+          }
+        },
+        "summary": "Place or take back an element, instantly and for free",
+        "tags": [
+          "Territories"
+        ]
+      }
+    },
     "/api/territory/{territory_id}/ship": {
       "post": {
         "parameters": [
@@ -1948,13 +2808,18 @@
                     "archetype_label": {},
                     "buildings": {},
                     "characteristics": {},
+                    "claim": {},
+                    "construction": {},
                     "deposits": {},
                     "energy_factor": {},
                     "galaxy_name": {},
                     "habitability": {},
                     "habitability_factor": {},
+                    "holding": {},
                     "id": {},
+                    "is_capital": {},
                     "name": {},
+                    "orbital": {},
                     "population_capacity": {},
                     "population_growth": {},
                     "position": {},
@@ -1983,6 +2848,11 @@
                     "yields",
                     "resources",
                     "upkeep",
+                    "claim",
+                    "construction",
+                    "holding",
+                    "orbital",
+                    "is_capital",
                     "stability",
                     "habitability",
                     "habitability_factor",
@@ -2055,6 +2925,167 @@
         ]
       }
     },
+    "/api/trade": {
+      "get": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "destination_id": {
+                    "type": "integer"
+                  },
+                  "origin_id": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "lines": {},
+                    "tradeable": {}
+                  },
+                  "required": [
+                    "lines",
+                    "tradeable"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Trade lines"
+          },
+          "401": {
+            "description": "Not authorized"
+          }
+        },
+        "summary": "Trade lines of the current player, open and closed",
+        "tags": [
+          "Trade"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "POST /api/trade"
+      }
+    },
+    "/api/trade/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "DELETE /api/trade/{id}"
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "flows": {
+                    "description": "Each entry: resource, rate per hour, and to_origin for the direction.",
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The line"
+          },
+          "400": {
+            "description": "Invalid flow"
+          },
+          "401": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "No such line"
+          }
+        },
+        "summary": "Declare what flows on a line, and in which direction",
+        "tags": [
+          "Trade"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "PUT /api/trade/{id}"
+      }
+    },
     "/api/user/{username}": {
       "get": {
         "parameters": [
@@ -2081,6 +3112,62 @@
         "summary": "Get user by username",
         "tags": [
           "Users"
+        ]
+      }
+    },
+    "/api/users": {
+      "post": {
+        "description": "The account is created without a world: the player claims their first telluric world afterwards, and it is that assignment which lays their technology tree. Opens a session straight away.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "maxLength": 256,
+                    "minLength": 8,
+                    "type": "string"
+                  },
+                  "username": {
+                    "maxLength": 32,
+                    "minLength": 3,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password",
+                  "email"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "201": {
+            "description": "Account created, session opened"
+          },
+          "400": {
+            "description": "Name, email or password refused"
+          },
+          "409": {
+            "description": "That name is taken"
+          },
+          "429": {
+            "description": "Too many attempts"
+          }
+        },
+        "summary": "Create an account",
+        "tags": [
+          "Authentication"
         ]
       }
     }

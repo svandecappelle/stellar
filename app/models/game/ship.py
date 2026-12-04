@@ -19,7 +19,11 @@ class ShipType(enum.Enum):
             "population": 1
         },
         "integrity": 2000,
-        "requirements": {}
+        "requirements": {
+            "technologies": {
+                "ciblage": 1
+            }
+        }
     }
     Fighter = {
         "name": "Fighter",
@@ -44,7 +48,11 @@ class ShipType(enum.Enum):
             "population": 1
         },
         "integrity": 12000,
-        "requirements": {}
+        "requirements": {
+            "technologies": {
+                "coques_renforcees": 1
+            }
+        }
     }
     Cruiser = {
         "name": "Cruiser",
@@ -57,7 +65,11 @@ class ShipType(enum.Enum):
             "population": 3
         },
         "integrity": 27000,
-        "requirements": {}
+        "requirements": {
+            "technologies": {
+                "blindage_composite": 1
+            }
+        }
     }
     Frigate = {
         "name": "Frigate",
@@ -71,7 +83,11 @@ class ShipType(enum.Enum):
             "population": 5
         },
         "integrity": 60000,
-        "requirements": {}
+        "requirements": {
+            "technologies": {
+                "artillerie_lourde": 1
+            }
+        }
     }
     MotherShip = {
         "name": "MotherShip",
@@ -86,7 +102,15 @@ class ShipType(enum.Enum):
             "population": 20
         },
         "integrity": 120000,
-        "requirements": {}
+        # Le vaisseau-mere et la station etaient constructibles des la premiere
+        # heure : les deux coques les plus lourdes du jeu ne demandaient rien.
+        # C'est le deblocage que la percee `Antimatiere` porte dans l'arbre.
+        "requirements": {
+            "technologies": {
+                "antimatiere": 1,
+                "titan": 1
+            }
+        }
     }
     OrbitalStation = {
         "name": "OrbitalStation",
@@ -100,7 +124,76 @@ class ShipType(enum.Enum):
             "population": 25
         },
         "integrity": 10000000,
-        "requirements": {}
+        "requirements": {
+            "technologies": {
+                "antimatiere": 1,
+                "bouclier_planetaire": 1
+            }
+        }
+    }
+    # Les deux coques de l'expansion. Elles se CONSOMMENT a l'usage : c'est la
+    # seule regle neuve du modele de flotte, et elle vaut pour les deux.
+    #
+    # Le vaisseau de colonisation coute des habitants, et beaucoup : quarante
+    # sur les cent d'un monde de depart. L'expansion se paie en gens, pas
+    # seulement en metal, sans quoi rien n'empecherait d'essaimer sans fin.
+    ColonyShip = {
+        "name": "ColonyShip",
+        "base_cost": {
+            "iron": 2400,
+            "silicium": 900,
+            "credits": 300,
+            "energy": 0,
+            "population": 40
+        },
+        "integrity": 4000,
+        "requirements": {
+            "technologies": {
+                "poussee_chimique": 1
+            }
+        }
+    }
+    # Le cargo ouvre une ligne de commerce, et s'y consomme : il fait le
+    # premier voyage, la route reste. C'est ce qui fait qu'une ligne se
+    # construit au lieu de se decreter, et ce qui donne du poids a la
+    # geographie — la distance est un cout en temps, pas un mur.
+    Freighter = {
+        "name": "Freighter",
+        "base_cost": {
+            "iron": 3200,
+            "titanium": 600,
+            "silicium": 700,
+            "credits": 400,
+            "energy": 0,
+            "population": 8
+        },
+        "integrity": 5000,
+        "requirements": {
+            "technologies": {
+                "convoyeurs": 1
+            }
+        }
+    }
+    # La plateforme se pose sur ce qui ne se colonise pas. Elle ne demande pas
+    # la technologie du corps vise — geante, asteroide ou anomalie exigent
+    # chacun la leur, verifiee a l'arrimage : une coque qui les cumulerait
+    # interdirait de batir la plateforme avant de savoir tout arraisonner.
+    ExtractionPlatform = {
+        "name": "ExtractionPlatform",
+        "base_cost": {
+            "iron": 9000,
+            "titanium": 3000,
+            "silicium": 1500,
+            "credits": 800,
+            "energy": 0,
+            "population": 5
+        },
+        "integrity": 8000,
+        "requirements": {
+            "technologies": {
+                "moulage_sous_vide": 1
+            }
+        }
     }
 
     def duration(self, shipyard):

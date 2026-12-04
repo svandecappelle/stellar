@@ -153,7 +153,8 @@ class TestTerritory:
     @pytest.mark.parametrize("building", [b for b in BuildingType])
     @pytest.mark.usefixtures("base_universe")
     @pytest.mark.usefixtures("authenticate_as_user")
-    def test_factory_reduce_time_of_building(self, client, session, building):
+    def test_factory_reduce_time_of_building(
+            self, client, session, building, grant_technologies):
         response = client.get(
             '/api/territories'
         )
@@ -162,6 +163,20 @@ class TestTerritory:
         territory_id = response.json['territories'][0].get('id')
         assert territory_id is not None
         territory = Territory.get(id=territory_id)
+
+        # Certains batiments ne se posent pas partout : le craqueur demande un
+        # monde qui rende de l'hydrogene, et le monde de depart est tellurique.
+        # Ce refus-la est une regle de place, pas une duree — il est eprouve
+        # pour lui-meme dans `tests/api/game/colonisation.py`.
+        if not territory.accepts(building):
+            pytest.skip(
+                "%s ne se construit pas sur un monde %s"
+                % (building.name, territory.planet_archetype.name))
+
+        # L'usine et le chantier naval sont derriere l'arbre : sans leurs
+        # technologies la commande part en 400 avant qu'on ait pu mesurer quoi
+        # que ce soit. Ce qui est eprouve ici est une duree, pas un verrou.
+        grant_technologies(territory.user, building)
         # Add energy to ensure have prerequisites on energy
         if building != BuildingType.power_station:
             territory.add(type=BuildingType.power_station, amount=1)
@@ -239,7 +254,7 @@ class TestRaiseTerritory:
     @pytest.mark.usefixtures("authenticate_as_user")
     def test_not_my_territory(self, client):
         """
-        Test new user have a territory
+        Un ordre pose sur le monde d'un autre est refuse.
         ---
         :param client: http client
         """
@@ -257,10 +272,11 @@ class TestRaiseTerritory:
         assert len(response.json['territories']) == 1
         assert response.json['territories'][0].get('id') is not None
 
-        # Add event using increase a tech
-        response = client.post(
-            f'/api/technology/computer/666'
-        )
+        # Le monde d'un autre reste inaccessible : c'est la construction qui
+        # porte cette verification, parce que c'est elle qui s'exerce sur un
+        # lieu. La recherche ne la porte plus — elle appartient au joueur et se
+        # paie sur tout son empire, il n'y a plus de territoire a valider.
+        response = client.post('/api/territory/666/academy')
         assert response.status_code == 400
         assert response.json['message'] == "Territory does not owned by you"
 
@@ -595,7 +611,10 @@ class TestTerritoryPaysItsBills:
 
             response = client.post(f'/api/territory/{territory.id}/mater_extractor')
             assert response.status_code == 400
-            assert "Prerequisites not reached" in response.json["message"]
+            # Le refus nomme desormais ce qui manque. « Prerequis non atteint »
+            # etait rendu aussi bien pour une caisse vide que pour une ferme sur
+            # une plateforme orbitale, et n'aidait dans aucun des deux cas.
+            assert "not enough resources" in response.json["message"]
 
 
 class TestRefinery:
@@ -661,3 +680,46 @@ class TestRefinery:
         # injouable, alors qu'un monde sec est seulement un mauvais endroit ou
         # raffiner.
         assert desert > 0
+
+
+class TestRequirementLinks:
+    """
+    Les deux interfaces font des prerequis technologiques un LIEN vers le noeud
+    qui les ouvre. Le nom brut est la cible ; sans lui, un joueur qui lit
+    « il faut Chantiers modulaires » doit aller le chercher a la main dans un
+    arbre de quatre-vingt-dix noeuds.
+    """
+
+    @pytest.mark.usefixtures("base_universe")
+    @pytest.mark.usefixtures("authenticate_as_user")
+    def test_a_building_carries_what_opens_it(self, client, session):
+        answer = client.get('/api/territories')
+        territory_id = answer.json['territories'][0]['id']
+
+        shown = client.get('/api/territory/%d' % territory_id).json
+        factory = shown['buildings']['factory']
+
+        assert factory['requires_list'] == [
+            {'name': 'chantiers', 'label': 'Chantiers modulaires', 'level': 1}]
+
+    @pytest.mark.usefixtures("base_universe")
+    @pytest.mark.usefixtures("authenticate_as_user")
+    def test_a_building_that_asks_for_nothing_carries_an_empty_list(
+            self, client, session):
+        answer = client.get('/api/territories')
+        territory_id = answer.json['territories'][0]['id']
+
+        shown = client.get('/api/territory/%d' % territory_id).json
+        assert shown['buildings']['farm']['requires_list'] == []
+
+    @pytest.mark.usefixtures("base_universe")
+    @pytest.mark.usefixtures("authenticate_as_user")
+    def test_the_catalogue_carries_it_for_hulls_and_batteries(
+            self, client, session):
+        """Les coques et les batteries ne sont pas dans la fiche territoire."""
+        catalogue = client.get('/api/catalog').json
+
+        artillery = next(
+            d for d in catalogue['defenses'] if d['name'] == 'LaserArtillery')
+        assert artillery['requires_list'] == [
+            {'name': 'laser', 'label': 'Batteries laser', 'level': 1}]

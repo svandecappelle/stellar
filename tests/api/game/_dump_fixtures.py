@@ -401,6 +401,102 @@ def test_dump_claims(client, session, base_universe):
 
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
 @pytest.mark.usefixtures("authenticate_as_user")
+def test_dump_galaxy(client, session, base_universe):
+    """
+    Une galaxie neuve et un systeme visite, pour `SoloGalaxyWiringCheck`.
+
+    Le moteur solo du client imite ces deux reponses sans serveur. Ses etoiles
+    ne seront jamais celles-ci — les generateurs aleatoires de Python et de C#
+    different — et le controle n'exige donc pas l'egalite : il compare les
+    NOMS de champs et les valeurs autorisees.
+
+    Tout passe par les vraies routes, dans l'ordre du client : creation,
+    enregistrement des etoiles par lots, puis creation d'un systeme a la
+    premiere visite. C'est la forme de ce que ces routes ecrivent qu'on
+    echantillonne, pas un modele pose a la main.
+    """
+    name = 'fixture-solo'
+
+    # Les reglages tels que le client les envoie : GalaxyApi.InitializeGalaxy
+    # poste les options de la fabrique ENTIERES, sous la forme que JsonUtility
+    # ecrit (un enum est un entier). La route les range sans les lire et les
+    # rend telles quelles. Un sous-ensemble ferait passer chaque champ omis
+    # pour un champ que le serveur ne rend jamais — le controle de contrat les
+    # donnait tous pour muets.
+    #
+    # Les palettes partent VIDES, comme le constructeur de GalaxyProperties les
+    # pose. Une couleur est un UnityEngine.Color : ses champs r/g/b/a ne sont
+    # declares par aucune classe du client, et le controle de contrat les
+    # donnait pour jetes alors que JsonUtility les lit. Le serveur ne regarde
+    # pas dedans ; seul le NOM de chaque palette est a echantillonner.
+    properties = {
+        'numArms': 3,
+        'armSeparationDistance': 2.0943952,
+        'armOffsetMax': 1.5,
+        'rotationFactor': 5.0,
+        'randomOffsetXY': 0.01,
+        'galaxySize': 60.0,
+        'sizeMultiplicator': 9.0,
+        'galaxyHeight': 0.25,
+        'smallStarsColors': [],
+        'smallStarsColorWeights': [3.0, 1.0],
+        'bigStarsColors': [],
+        'bigStarsColorWeights': [1.0],
+        'centerStarsColors': [],
+        'centerStarsColorWeights': [1.0],
+        'colors': [],
+        'colorIntensity': 1.0,
+        'selectableSystems': [],
+        'scheme': 0,
+        'bicolor': False,
+    }
+    answer = client.post('/api/galaxy/create', json={
+        'name': name, 'sectors': 3, 'properties': properties})
+    assert answer.status_code in (200, 201), answer.json
+
+    stars = [{'position': {'x': 10.0 + i, 'y': 0.1 * i, 'z': -5.0 - i},
+              'characteristics': {'colorBase': 'FFD27F', 'colorCell': 'A86B2C'}}
+             for i in range(3)]
+    answer = client.post('/api/galaxy/batch_initialize', json={
+        'galaxy_name': name, 'systems': stars})
+    assert answer.status_code < 300, answer.json
+
+    answer = client.get('/api/galaxy/%s/systems' % name)
+    assert answer.status_code == 200
+    assert len(answer.json['systems']) == len(stars)
+    write('galaxy-systems.json', answer.json, family='GalaxyFixtures')
+
+    # La premiere visite, comme SystemManager l'envoie : des rangs a partir de
+    # zero, une apparence par monde, un archetype pour la seule geante — le
+    # serveur tire celui des autres, ou le deduit de l'apparence.
+    system_id = answer.json['systems'][0]['id']
+    worlds = [
+        {'name': 'Planet 1', 'position': 0,
+         'characteristics': {'planeteScheme': 'Arkas',
+                             'position': {'x': 1600.0, 'y': 0.0, 'z': 0.0}}},
+        {'name': 'Planet 2', 'position': 1,
+         'characteristics': {'planeteScheme': 'Hoth',
+                             'position': {'x': 0.0, 'y': 0.0, 'z': 2000.0}}},
+        {'name': 'Gas Giant 3', 'position': 2, 'archetype': 'gas_giant',
+         'characteristics': {'planeteScheme': 'gas_giant', 'seed': 1234,
+                             'position': {'x': -2400.0, 'y': 0.0, 'z': 0.0}}},
+    ]
+    answer = client.post('/api/system/%d' % system_id, json={'territories': worlds})
+    assert answer.status_code in (200, 201), answer.json
+
+    answer = client.get('/api/system/%d/territories' % system_id)
+    assert answer.status_code == 200
+    assert sorted(t['position'] for t in answer.json['territories']) == [0, 1, 2]
+    write('system-territories.json', answer.json, family='GalaxyFixtures')
+
+    # Les archetypes AUTORISES, tires de l'enum : une liste recopiee dans le
+    # controle du client ne prouverait que sa propre existence.
+    write('archetypes.json', {'archetypes': [a.name for a in PlanetArchetype]},
+          family='GalaxyFixtures')
+
+
+@pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
+@pytest.mark.usefixtures("authenticate_as_user")
 def test_dump_research(client, session, base_universe):
     """
     L'arbre technologique et l'etat du joueur dedans, pour

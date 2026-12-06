@@ -256,6 +256,7 @@ def test_dump_empire(client, session, base_universe):
     from app.models.game.trade import TradeLine
     from app.models.user import User
 
+    reference_at = datetime.utcnow()
     user = me(session, base_universe)
 
     capital = user.territories[0]
@@ -287,7 +288,7 @@ def test_dump_empire(client, session, base_universe):
     dying.assign(user=user)
     dying.is_capital = False
     dying.stability = 0
-    dying.unstable_since = datetime.utcnow() - timedelta(days=1, hours=6)
+    dying.unstable_since = reference_at - timedelta(days=1, hours=6)
     session.commit()
 
     session.add(TradeLine(
@@ -323,7 +324,7 @@ def test_dump_empire(client, session, base_universe):
         "reserve vide et recolte insuffisante : le monde a faim"
     assert worlds[dying.id]['holding']['secedes_at'], \
         "le monde eteint doit porter sa date de secession"
-    write('territories-empire.json', answer.json, family='AlertFixtures')
+    empire = answer.json
 
     answer = client.get('/api/trade')
     assert answer.status_code == 200
@@ -332,6 +333,39 @@ def test_dump_empire(client, session, base_universe):
     assert blocked, "la flotte etrangere doit bloquer une ligne"
     assert flowing, "l'autre ligne doit rester coulante"
     write('trade-blockade.json', answer.json, family='AlertFixtures')
+
+    # La situation, prise APRES les deux lectures : l'etat qu'elles ont laisse,
+    # que le moteur solo rejoue sans temps ecoule. Le blocus y est un FAIT : le
+    # moteur n'a pas de flotte rivale, et recopier la regle du blocus pour le
+    # retrouver sortirait du perimetre de la parite — c'est le reseau qu'on
+    # eprouve, pas les flottes.
+    lines = TradeLine.of(user=user, open_only=False)
+    write('territories-empire.json', empire, family='AlertFixtures', situation={
+        'reference_at': reference_at.isoformat(),
+        'worlds': [
+            {
+                'id': t.id,
+                'system_id': t.system_id,
+                'capital': bool(t.is_capital),
+                'stability': float(t.stability or 0),
+                'unstable_since': t.unstable_since.isoformat() if t.unstable_since else None,
+                'food': float(t.food or 0),
+                'population': float(t.population or 0),
+                'depot': int(t.get_building(building_type=BuildingType.depot).level or 0),
+            }
+            for t in (user.territories or [])
+        ],
+        'lines': [
+            {
+                'id': line.id,
+                'origin_id': line.origin_id,
+                'destination_id': line.destination_id,
+                'flows': line.flows,
+                'blockaded': bool(line.is_blockaded),
+            }
+            for line in lines
+        ],
+    })
 
 
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")

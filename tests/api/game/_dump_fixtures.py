@@ -730,17 +730,24 @@ def test_dump_research(client, session, base_universe):
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
 def test_dump_catalog():
     """
-    Le catalogue que le client solo embarque, a cote des echantillons.
+    Le catalogue que le client solo embarque, range comme un echantillon.
 
-    Ce n'est pas un echantillon : il ne va pas sous `Tests` mais sous
-    `Assets/Resources/Solo`, d'ou `Resources.Load` le lit en jeu. Il est ecrit
+    Il va sous `Tests/CatalogFixtures`, et non directement sous
+    `Assets/Resources` : la forge genere dans un dossier temporaire et ne
+    recopie que les familles `*Fixtures`. Ecrit a cote de `FIXTURE_OUT`, il
+    atterrissait dans le dossier temporaire du systeme et n'arrivait jamais au
+    client. C'est le client qui l'embarque au build (`SoloCatalogEmbedder`) ;
+    dans l'editeur, il le lit ici meme. Il est ecrit
     ICI parce que c'est le seul generateur qu'on relance quand le serveur
     change — un script a part serait oublie, et le solo jouerait un arbre
-    perime. `FIXTURE_OUT` designe `Tests`, le client est donc son parent.
+    perime.
+
+    `catalog.export` et non `write` : le texte est celui de l'export, octet
+    pour octet, fin de ligne comprise.
     """
     from app.models.game import catalog
 
-    folder = os.path.join(OUT, os.pardir, 'Assets', 'Resources', 'Solo')
+    folder = os.path.join(OUT, 'CatalogFixtures')
     if not os.path.isdir(folder):
         os.makedirs(folder)
-    print('wrote %s' % catalog.export(os.path.normpath(os.path.join(folder, 'catalog.json'))))
+    print('wrote %s' % catalog.export(os.path.join(folder, 'catalog.json')))

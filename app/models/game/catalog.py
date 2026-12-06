@@ -3,7 +3,10 @@
 """
 Le catalogue du jeu tel que le client l'embarque pour jouer sans serveur.
 
-    python -m app.models.game.catalog .../Stellar-Unity/Assets/Resources/Solo/catalog.json
+    python -m app.models.game.catalog .../Stellar-Unity/Tests/CatalogFixtures/catalog.json
+
+Le generateur d'echantillons l'ecrit la a chaque passage ; le client l'embarque
+sous `Assets/Resources` au moment du build, jamais avant.
 
 Le client solo ne parle a personne : il lui faut les couts, les durees et les
 prerequis de l'arbre et des batiments. Les recopier a la main dans le client,
@@ -28,12 +31,30 @@ from app.models.game.buildings import BuildingType
 from app.models.game.planet import PlanetArchetype
 from app.models.game.technologies.technology_type import (
     technology_requirements, tree)
-from app.models.game.territory import ORBITAL_MODULES
+from app.models.game.territory import ORBITAL_MODULES, ResourceType, Territory
 
 
 #: Niveaux tabules par batiment, zero compris. Au-dela, la duree (`5 x 3^n`)
 #: depasse deja des siecles : aucune partie n'y arrive.
 BUILDING_LEVELS = 25
+
+
+def starting():
+    """
+    Le stock d'un monde ou l'on s'installe : les defauts des colonnes de
+    `Territory`, que le serveur pose a la creation et que `assign` met a
+    l'echelle de la galaxie (1 par defaut, la seule echelle du solo).
+    ---
+    Un monde pose par une visite solo n'a pas de ligne en base, donc pas de
+    defaut : sans ce bloc il s'ouvrait a zero partout, et aucun premier
+    batiment n'etait payable. Lu sur les colonnes, et non recopie : un
+    equilibrage du depart s'applique au solo par le meme chiffre.
+
+    Un objet a cles fixes, et non une liste : ce sont les champs memes de
+    `TerritoryResources`, que le client lit tel quel.
+    """
+    columns = Territory.__table__.columns
+    return {resource.name: columns[resource.name].default.arg for resource in ResourceType.stocks()}
 
 
 def _table(function):
@@ -91,6 +112,7 @@ def catalog():
         # `/api/catalog` : un monde solo n'a pas de fiche serveur pour porter
         # ses rendements, et un batiment monte la ne produirait rien.
         'archetypes': json.loads(json.dumps(PlanetArchetype.serialize_all())),
+        'starting': starting(),
     }
 
 

@@ -7,7 +7,7 @@ Deux promesses, et chacune a son test : l'export dit la meme chose que la route,
 et le fichier que le client embarque est l'export COURANT. La seconde ne se
 verifie que si l'on dit ou est le client :
 
-    STELLAR_CLIENT_CATALOG=.../Stellar-Unity/Assets/Resources/Solo/catalog.json \
+    STELLAR_CLIENT_CATALOG=.../Stellar-Unity/Tests/CatalogFixtures/catalog.json \
         python -m pytest tests/api/game/catalog.py
 
 Le client a sa propre moitie du controle (`SoloCatalogWiringCheck`), qui compare
@@ -22,6 +22,8 @@ import pytest
 
 from app.models.game import catalog
 from app.models.game.buildings import BuildingType
+from app.models.game.technologies.technology_type import technology_requirements
+from app.models.game.territory import ResourceType
 
 
 EMBEDDED = os.environ.get('STELLAR_CLIENT_CATALOG')
@@ -57,6 +59,31 @@ def test_every_building_is_tabulated_from_its_own_functions():
         assert entry['time'][3] == building.duration(3)
         for cost in entry['cost']:
             assert cost['values'][2] == pytest.approx(building.value['cost'][cost['resource']](2))
+
+
+#: Ce qu'une colonie doit pouvoir bâtir avant d'avoir rien cherché :
+#: `buildings.py` le promet en commentaire, ce test le tient.
+FIRST_BUILDINGS = ('power_station', 'mater_extractor', 'farm', 'economical_center', 'depot')
+
+
+def test_a_settled_world_can_afford_its_first_buildings():
+    """
+    Le joueur solo s'ouvrait sur un monde a zero, et rien n'etait payable :
+    le depart exporte doit couvrir chaque stock, et suffire au premier niveau
+    des batiments libres. L'energie est exigee sans etre stockee : c'est la
+    centrale au niveau 0 qui la fournit, avant toute construction.
+    """
+    exported = json.loads(catalog.dumps())
+    starting = exported['starting']
+    assert set(starting) == {r.name for r in ResourceType.stocks()}
+
+    base_energy = BuildingType.power_station.value['gain']['energy'](0)
+    for name in FIRST_BUILDINGS:
+        building = BuildingType[name]
+        assert not technology_requirements(building), name
+        for resource, function in building.value['cost'].items():
+            held = base_energy if resource == 'energy' else starting[resource]
+            assert held >= function(1), "%s niveau 1 : %s %s > %s" % (name, resource, function(1), held)
 
 
 @pytest.mark.skipif(not EMBEDDED, reason="STELLAR_CLIENT_CATALOG absent : pas de client a comparer")

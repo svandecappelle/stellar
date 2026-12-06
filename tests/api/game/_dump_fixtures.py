@@ -725,3 +725,22 @@ def test_dump_research(client, session, base_universe):
     assert state.status_code == 200
     assert state.json['pending'], "aucune recherche en cours"
     write('api-state.json', state.json, family='ResearchFixtures')
+
+
+@pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
+def test_dump_catalog():
+    """
+    Le catalogue que le client solo embarque, a cote des echantillons.
+
+    Ce n'est pas un echantillon : il ne va pas sous `Tests` mais sous
+    `Assets/Resources/Solo`, d'ou `Resources.Load` le lit en jeu. Il est ecrit
+    ICI parce que c'est le seul generateur qu'on relance quand le serveur
+    change — un script a part serait oublie, et le solo jouerait un arbre
+    perime. `FIXTURE_OUT` designe `Tests`, le client est donc son parent.
+    """
+    from app.models.game import catalog
+
+    folder = os.path.join(OUT, os.pardir, 'Assets', 'Resources', 'Solo')
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    print('wrote %s' % catalog.export(os.path.normpath(os.path.join(folder, 'catalog.json'))))

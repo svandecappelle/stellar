@@ -124,6 +124,36 @@ def test_dump(client, session, base_universe):
 
 
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
+def test_dump_territory_rules():
+    """
+    Les constantes du cycle d'un territoire, telles que le serveur les lit.
+
+    Le moteur solo du client les porte (`SoloSettings`) ; son controle les
+    compare a ce fichier plutot qu'a des nombres recopies a cote. Un
+    equilibrage fait ici sans etre reporte la-bas fait tomber le controle,
+    au lieu de laisser les deux modes jouer a deux rythmes.
+    """
+    from app.models.game import territory as rules
+
+    write('territory-rules.json', {
+        'food_per_population_hour': rules.FOOD_PER_POPULATION_HOUR,
+        'population_growth_rate': rules.POPULATION_GROWTH_RATE,
+        'population_seed': rules.POPULATION_SEED,
+        'stability_max': rules.STABILITY_MAX,
+        'stability_min': rules.STABILITY_MIN,
+        'stability_recovery_hour': rules.STABILITY_RECOVERY_HOUR,
+        'stability_decay_hour': rules.STABILITY_DECAY_HOUR,
+        'stability_floor_factor': rules.STABILITY_FLOOR_FACTOR,
+        'stability_isolation_hour': rules.STABILITY_ISOLATION_HOUR,
+        'cracking_ratio': rules.CRACKING_RATIO,
+        # Les durees, en secondes : ce que le reglage unique du client doit
+        # rendre a son facteur 1.
+        'hour_seconds': 3600,
+        'secession_seconds': rules.SECESSION_DAYS * 86400,
+    })
+
+
+@pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
 @pytest.mark.usefixtures("authenticate_as_user")
 def test_dump_empire(client, session, base_universe):
     """

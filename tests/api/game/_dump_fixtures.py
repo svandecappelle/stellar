@@ -37,7 +37,15 @@ from tests.api.game.colonisation import grant, me, orbit, world
 OUT = os.environ.get('FIXTURE_OUT')
 
 
-def write(name, payload, family='DevelopmentFixtures'):
+def write(name, payload, family='DevelopmentFixtures', situation=None):
+    """
+    Ecrit une reponse, et a cote d'elle la situation qui l'a produite.
+
+    `situation` part dans `<nom>.situation.json`. Le controle de parite du
+    moteur solo la rejoue et compare sa reponse a celle-ci : sans elle, une
+    reponse ne dit pas de quoi elle est la reponse, et un controle qui
+    devinerait l'entree ne prouverait que sa propre supposition.
+    """
     folder = os.path.join(OUT, family)
     if not os.path.isdir(folder):
         os.makedirs(folder)
@@ -46,10 +54,67 @@ def write(name, payload, family='DevelopmentFixtures'):
         out.write(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False))
     print('wrote %s' % path)
 
+    if situation is not None:
+        write(name[:-len('.json')] + '.situation.json', situation, family=family)
+
+
+def situation(user, reference_at, worlds=(), target=None):
+    """
+    La situation d'entree d'une reponse : le joueur, les mondes, les orbites.
+
+    `reference_at` est capture UNE fois par generateur, avant tout le reste :
+    le client rapporte les instants de la reponse a lui, jamais a l'heure du
+    controle. Un `utcnow` relu a chaque ecriture decalerait chaque echantillon
+    de quelques millisecondes, et deux runs ne rendraient plus la meme chose.
+
+    Les regles n'y sont PAS : ni prerequis resolus, ni motifs. Le client les
+    tient de son cote ; s'il les lisait ici, une regle changee sur le serveur
+    changerait l'entree en meme temps que la reponse, et le controle resterait
+    vert sur une divergence.
+    """
+    from app.models.game.fleet import Fleet
+    from app.models.game.technologies.technology import Technology
+
+    def owner(territory):
+        if not territory.user_id:
+            return 'none'
+        return 'self' if territory.user_id == user.id else 'other'
+
+    def orbiting(territory):
+        return [
+            {'hull': ship.type.name, 'count': ship.count}
+            for fleet in Fleet.in_orbit_of(territory=territory, user=user)
+            for ship in fleet.ships if ship.count > 0
+        ]
+
+    return {
+        'reference_at': reference_at.isoformat(),
+        'player': {
+            'territories': [
+                {'id': t.id, 'galaxy': t.galaxy_name, 'capital': bool(t.is_capital)}
+                for t in (user.territories or [])
+            ],
+            'technologies': dict(Technology.levels(user=user)),
+        },
+        'worlds': [
+            {
+                'id': t.id,
+                'galaxy': t.galaxy_name,
+                'system_id': t.system_id,
+                'archetype': t.planet_archetype.name if t.planet_archetype else None,
+                'owner': owner(t),
+                'orbit': orbiting(t),
+            }
+            for t in worlds
+        ],
+        'target': target.id if target is not None else None,
+    }
+
 
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
 @pytest.mark.usefixtures("authenticate_as_user")
 def test_dump(client, session, base_universe):
+    reference_at = datetime.utcnow()
     user = me(session, base_universe)
 
     colony = user.territories[0]
@@ -58,7 +123,8 @@ def test_dump(client, session, base_universe):
 
     answer = client.get('/api/territory/%d' % colony.id)
     assert answer.status_code == 200
-    write('territory-colony.json', answer.json)
+    write('territory-colony.json', answer.json,
+          situation=situation(user, reference_at, worlds=[colony], target=colony))
 
     grant(session, user, forage=3)
     target = world(session, base_universe, PlanetArchetype.gas_giant)
@@ -68,7 +134,8 @@ def test_dump(client, session, base_universe):
     platform = Territory.get(id=target.id)
     answer = client.get('/api/territory/%d' % platform.id)
     assert answer.status_code == 200
-    write('territory-platform.json', answer.json)
+    write('territory-platform.json', answer.json,
+          situation=situation(user, reference_at, worlds=[platform], target=platform))
 
     # Le monde qui se meurt : coupe du reseau, eteint, et son compte a rebours
     # en cours. C'est le seul cas pour lequel l'alerte existe, et le seul ou la
@@ -77,13 +144,16 @@ def test_dump(client, session, base_universe):
     dying.assign(user=user)
     dying.is_capital = False
     dying.stability = 0
-    dying.unstable_since = datetime.utcnow() - timedelta(days=1, hours=6)
+    # Derive de l'instant de reference, pas d'un second `utcnow` : l'ecart
+    # entre les deux est exactement ce que le client doit retrouver.
+    dying.unstable_since = reference_at - timedelta(days=1, hours=6)
     session.commit()
 
     answer = client.get('/api/territory/%d' % dying.id)
     assert answer.status_code == 200
     assert answer.json['holding']['deactivated'] is True
-    write('territory-dying.json', answer.json)
+    write('territory-dying.json', answer.json,
+          situation=situation(user, reference_at, worlds=[dying], target=dying))
 
     # Le monde d'un autre, tel qu'il apparait dans la liste d'un systeme : sans
     # bloc de tenue. C'est l'echantillon qui prouve que l'alerte SE TAIT quand
@@ -363,6 +433,7 @@ def test_dump_claims(client, session, base_universe):
     vaisseau de colonisation — et rien ne le disait : le joueur ne pouvait tout
     simplement pas coloniser.
     """
+    reference_at = datetime.utcnow()
     user = me(session, base_universe)
 
     # Le systeme qu'on echantillonne : celui du monde de depart, pour que la
@@ -402,7 +473,10 @@ def test_dump_claims(client, session, base_universe):
     assert offers[giant.id]['hull'] == ShipType.ExtractionPlatform.name, \
         "un corps sans surface se prend avec une plateforme"
     assert offers[taken.id]['taken'] is True
-    write('system-territories.json', answer.json, family='ClaimFixtures')
+    worlds = (session.query(Territory).filter_by(system_id=system.id)
+              .order_by(Territory.id).all())
+    write('system-territories.json', answer.json, family='ClaimFixtures',
+          situation=situation(user, reference_at, worlds=worlds))
 
     catalogue = client.get('/api/catalog')
     assert catalogue.status_code == 200
@@ -426,7 +500,70 @@ def test_dump_claims(client, session, base_universe):
     offers = [t['claim'] for t in answer.json['territories'] if t.get('claim')]
     assert any(o['first'] and o['available'] for o in offers),         "un compte sans monde doit pouvoir s'installer quelque part"
     assert all(not o['hull'] for o in offers if o['first']),         "une premiere prise ne demande aucune coque"
-    write('system-territories-newcomer.json', answer.json, family='ClaimFixtures')
+    write('system-territories-newcomer.json', answer.json, family='ClaimFixtures',
+          situation=situation(newcomer, reference_at, worlds=worlds))
+
+
+@pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
+@pytest.mark.usefixtures("authenticate_as_user")
+def test_dump_claim_route(client, session, base_universe):
+    """
+    La prise par la vraie route, pour le controle de parite du moteur solo.
+
+    Les offres ne suffisent pas : la route a ses propres motifs (« Territory
+    already has an owner » en 409, sans point final), distincts de ceux de
+    `claim_refusal`, et c'est elle qui decide de la population, de la
+    capitale et de l'orbite. Chaque cas part avec la situation prise AVANT la
+    requete — c'est elle que le client rejoue.
+
+    Un refus s'ecrit `{status, message}` : le statut fait partie du contrat,
+    un 409 et un 400 n'envoient pas le joueur au meme endroit.
+    """
+    reference_at = datetime.utcnow()
+    user = me(session, base_universe)
+
+    def attempt(name, target):
+        before = situation(user, reference_at, worlds=[target], target=target)
+        answer = client.post('/api/territory/%d' % target.id)
+        if answer.status_code in (200, 201):
+            payload = answer.json
+        else:
+            payload = {'status': answer.status_code,
+                       'message': answer.json['message']}
+        write(name, payload, family='ClaimFixtures', situation=before)
+        return answer.status_code
+
+    # Un joueur sans monde : la premiere prise, et son seul refus.
+    for territory in list(user.territories):
+        territory.user_id = None
+        territory.is_capital = False
+    session.commit()
+
+    desert = world(session, base_universe, PlanetArchetype.desert, position=2)
+    assert attempt('claim-refused-first-not-telluric.json', desert) == 400
+
+    home = world(session, base_universe, PlanetArchetype.telluric, position=3)
+    assert attempt('claim-first.json', home) == 200
+
+    # Le meme monde, une seconde fois : le refus de la route, pas celui du modele.
+    assert attempt('claim-refused-owned.json', home) == 409
+
+    # Installe : il faut une coque en orbite, puis la technologie.
+    bare = world(session, base_universe, PlanetArchetype.telluric, position=4)
+    assert attempt('claim-refused-no-hull.json', bare) == 400
+
+    ice = world(session, base_universe, PlanetArchetype.ice, position=5)
+    orbit(session, ice, user, ShipType.ColonyShip)
+    assert attempt('claim-refused-technology.json', ice) == 400
+
+    colony = world(session, base_universe, PlanetArchetype.oceanic, position=6)
+    orbit(session, colony, user, ShipType.ColonyShip)
+    assert attempt('claim-colony.json', colony) == 200
+
+    grant(session, user, forage=3)
+    giant = world(session, base_universe, PlanetArchetype.gas_giant, position=7)
+    orbit(session, giant, user, ShipType.ExtractionPlatform)
+    assert attempt('claim-platform.json', giant) == 200
 
 
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")

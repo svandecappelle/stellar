@@ -727,6 +727,214 @@ def test_dump_research(client, session, base_universe):
     write('api-state.json', state.json, family='ResearchFixtures')
 
 
+def _fleet_galaxy(client, name, points):
+    """
+    Une galaxie posee etoile par etoile, et ses etoiles telles que les
+    liaisons les lisent.
+
+    Les coordonnees viennent de `starlanes._coordinates`, et non des nombres
+    envoyes : c'est la chaine « x_y_z » relue qui fait le graphe, et un
+    arrondi a l'ecriture changerait une egalite de distance sans le dire.
+    """
+    from app.models.game import starlanes
+    from app.models.game.system import System
+
+    answer = client.post('/api/galaxy/create', json={
+        'name': name, 'sectors': 1, 'properties': {'galaxySize': 60.0}})
+    assert answer.status_code in (200, 201), answer.json
+    answer = client.post('/api/galaxy/batch_initialize', json={
+        'galaxy_name': name,
+        'systems': [{'position': {'x': x, 'y': y, 'z': z},
+                     'characteristics': {'colorBase': 'FFD27F', 'colorCell': 'A86B2C'}}
+                    for (x, y, z) in points]})
+    assert answer.status_code < 300, answer.json
+
+    from app.application import db
+    systems = db.session.query(System).filter(System.galaxy_name == name).order_by(System.id).all()
+    assert len(systems) == len(points)
+    stars = []
+    for system in systems:
+        x, y, z = starlanes._coordinates(system)
+        stars.append({'id': system.id, 'x': x, 'y': y, 'z': z})
+    return stars
+
+
+def _fleet_state(fleet, reference_at):
+    """
+    Une flotte telle que le moteur solo la retient : le depart du voyage en
+    secondes depuis `reference_at`, comme le moteur le compte en temps de jeu.
+    """
+    started = fleet.travel_started_at
+    return {
+        'id': fleet.id,
+        'name': fleet.name,
+        'system_id': fleet.system_id,
+        'position': fleet.position,
+        'orbiting_territory_id': fleet.orbiting_territory_id or 0,
+        'route': fleet.route,
+        'legs': fleet.legs,
+        'started_at': (started - reference_at).total_seconds() if started else 0.0,
+        'ships': [{'type': name, 'quantity': count}
+                  for name, count in sorted(fleet.composition.items())],
+    }
+
+
+@pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
+@pytest.mark.usefixtures("authenticate_as_user")
+def test_dump_fleets(client, session, base_universe):
+    """
+    Les voyages des flottes, pour la parite de `SoloFleetWiringCheck`.
+
+    Le temps est FIGE (freezegun) : un voyage se lit sur `utcnow`, et une
+    reponse prise une milliseconde apres sa situation ne dirait plus le meme
+    `seconds_left`. Fige, chaque reponse tombe a un instant connu, que la
+    situation porte (`asked_at`, en secondes depuis `reference_at`) — le
+    controle rejoue a cet instant exact, sans tolerance a deviner.
+
+    Le joueur n'a aucune technologie de vitesse : le moteur solo n'en tient pas.
+    Les reglages de galaxie restent aux defauts, ceux que le catalogue exporte.
+
+    Chaque situation est prise AVANT l'ordre qu'elle accompagne.
+    """
+    from freezegun import freeze_time
+    from app.models.game.fleet import Fleet
+
+    reference_at = datetime.utcnow().replace(microsecond=0)
+    user = me(session, base_universe)
+
+    def snapshot(stars, fleets, asked_at, order):
+        return {
+            'reference_at': reference_at.isoformat(),
+            'asked_at': asked_at,
+            'technologies': {},
+            'stars': stars,
+            'fleets': [_fleet_state(f, reference_at) for f in fleets],
+            'order': order,
+        }
+
+    with freeze_time(reference_at) as clock:
+        elapsed = [0.0]
+
+        def tick(seconds):
+            clock.tick(timedelta(seconds=seconds))
+            elapsed[0] += seconds
+
+        # 1 — 2 — 3 a cinq unites, 4 au-dessus de 2 : la chaine des controles
+        # purs du client, ici avec les liaisons du serveur.
+        stars = _fleet_galaxy(client, 'fixture-fleets',
+                              [(0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (10.0, 0.0, 0.0), (5.0, 0.0, 4.0)])
+        one, three = stars[0]['id'], stars[2]['id']
+
+        answer = client.post('/api/system/%d/fleet' % one, json={
+            'name': 'Fleet A', 'position': {'x': 1600.0, 'y': 0.0, 'z': 0.0}})
+        assert answer.status_code < 300, answer.json
+        fleet = Fleet.get(id=answer.json['id'], user=user)
+
+        def order(name, action, destination=None, family='FleetFixtures'):
+            before = snapshot(stars, [fleet], elapsed[0],
+                              {'fleet': fleet.id, 'action': action, 'system_id': destination or 0})
+            if action == 'travel':
+                answer = client.post('/api/fleet/%d/travel' % fleet.id, json={'system_id': destination})
+            elif action == 'stop':
+                answer = client.delete('/api/fleet/%d/travel' % fleet.id)
+            elif action == 'system':
+                answer = client.get('/api/system/%d/fleets' % destination)
+            else:
+                answer = client.get('/api/fleet/%d' % fleet.id)
+            assert answer.status_code == 200, answer.json
+            write(name, answer.json, family=family, situation=before)
+            return answer.json
+
+        # Le depart : route, sauts, dates. Aucune forme n'est exigee ici : la
+        # route est celle que les liaisons du serveur donnent, et c'est
+        # justement ce que le client doit retrouver.
+        order('fleet-travel.json', 'travel', three)
+
+        # En vol, au milieu du second saut si la chaine passe par 2 : la
+        # flotte appartient au relais franchi.
+        tick(450)
+        order('fleet-in-flight.json', 'read')
+
+        # Un ordre donne en vol : le saut commence se finit avant le demi-tour.
+        order('fleet-reroute.json', 'travel', one)
+
+        # L'arret, au dernier relais franchi.
+        tick(60)
+        assert order('fleet-stop.json', 'stop')['travel'] is None
+
+        # L'arrivee, relue par la liste du systeme : a l'origine, sans orbite,
+        # rangee dans le systeme d'arrivee. Le rattrapage precede le filtre.
+        order('fleet-depart.json', 'travel', three)
+        tick(sum(fleet.legs) + 1.0)
+        arrived = order('fleets-arrival.json', 'system', three)
+        assert [f['id'] for f in arrived['fleets']] == [fleet.id]
+
+        # La galaxie entiere, avec une flotte en route : celle que la carte lit.
+        order('fleet-depart-again.json', 'travel', one)
+        tick(100)
+        before = snapshot(stars, [fleet], elapsed[0], {'fleet': fleet.id, 'action': 'galaxy', 'system_id': 0})
+        answer = client.get('/api/galaxy/fixture-fleets/fleets')
+        assert answer.status_code == 200
+        write('fleets-galaxy.json', answer.json, family='FleetFixtures', situation=before)
+
+        # Une egalite de distance : un carre, deux chemins de meme longueur.
+        # Le serveur tranche par (distance, id) ; une autre lecture donnerait
+        # l'autre chemin, et c'est ici que la parite le montre.
+        square = _fleet_galaxy(client, 'fixture-fleets-tie',
+                               [(0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (0.0, 0.0, 5.0), (5.0, 0.0, 5.0)])
+        answer = client.post('/api/system/%d/fleet' % square[0]['id'], json={'name': 'Fleet T'})
+        assert answer.status_code < 300, answer.json
+        fleet = Fleet.get(id=answer.json['id'], user=user)
+        stars = square
+        order('fleet-tie.json', 'travel', square[3]['id'])
+
+    _dump_receivers(session, user)
+
+
+def _dump_receivers(session, user):
+    """
+    La flotte qui recoit une sortie de chantier, cas par cas : aucune, une,
+    deux flottes en orbite, la flotte memorisee, puis memorisee mais partie.
+
+    Une regle et non une route : la livraison se joue dans `update_view`, a
+    une heure qu'aucun appel ne fixe. On demande donc a `receive_construction`
+    lui-meme, sur un etat pose ici — et l'etat de chaque cas est celui que le
+    precedent a laisse, puisqu'une flotte creee reste en orbite.
+    """
+    from app.models.game.fleet import Fleet
+
+    territory = user.territories[0]
+    cases = []
+
+    def ask(name, memo=None):
+        present = [f.id for f in Fleet.in_orbit_of(territory=territory, user=user)]
+        known = [f.id for f in Fleet.in_system(system_id=territory.system_id, user=user)]
+        chosen = Fleet.receive_construction(territory=territory, user=user, memo_fleet_id=memo)
+        session.flush()
+        cases.append({
+            'case': name,
+            'territory': territory.id,
+            'in_orbit': present,
+            'memo': memo or 0,
+            # Zero : une flotte neuve a ete creee, aucune de celles presentes.
+            'chosen': chosen.id if chosen.id in known else 0,
+        })
+        return chosen
+
+    first = ask('none')
+    ask('one')
+    second = Fleet.create(system_id=territory.system_id, user=user,
+                          orbiting_territory_id=territory.id)
+    session.flush()
+    ask('two')
+    ask('memo', memo=second.id)
+    second.set_orbit(None)
+    session.flush()
+    ask('memo-gone', memo=second.id)
+    assert first.id != second.id
+    write('receivers.json', {'cases': cases}, family='FleetFixtures')
+
+
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
 def test_dump_catalog():
     """

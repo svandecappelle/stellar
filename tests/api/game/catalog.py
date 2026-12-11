@@ -96,3 +96,28 @@ def test_the_embedded_catalog_is_the_current_export():
     with io.open(EMBEDDED, encoding='utf-8', newline='') as embedded:
         assert embedded.read() == catalog.dumps(), (
             "catalogue embarque perime : python -m app.models.game.catalog %s" % EMBEDDED)
+
+
+def test_every_hull_and_the_travel_rule_are_exported():
+    """
+    Le solo assemble et fait voyager sans serveur : chaque coque doit porter
+    ses couts et son integrite, et la regle de duree doit etre celle de
+    `ShipType.duration` — un chantier naval au niveau 0 compte pour un.
+    """
+    from app.models.game.ship import ShipType
+
+    class Shipyard:
+        level = 0
+
+    exported = {ship['name']: ship for ship in catalog.ships()}
+    assert set(exported) == {s.name for s in ShipType}
+    assert exported['Fighter']['technologies'] == []
+
+    rule = catalog.fleet()
+    for ship in ShipType:
+        assert exported[ship.name]['base_cost'] == ship.value['base_cost']
+        assert abs(ship.value['integrity'] * rule['ship_seconds_per_integrity']
+                   - ship.duration(Shipyard())) < 1e-9
+    assert rule['travel_seconds_per_unit'] > 0
+    assert rule['fleet_speed_multiplier'] > 0
+    assert rule['build_time_divider'] > 0

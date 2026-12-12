@@ -28,7 +28,10 @@ import json
 import sys
 
 from app.models.game.buildings import BuildingType
+from app.models.game.fleet import TRAVEL_SECONDS_PER_UNIT
 from app.models.game.planet import PlanetArchetype
+from app.models.game.settings import DEFAULTS
+from app.models.game.ship import ShipType
 from app.models.game.technologies.technology_type import (
     technology_requirements, tree)
 from app.models.game.territory import ORBITAL_MODULES, ResourceType, Territory
@@ -113,6 +116,43 @@ def catalog():
         # ses rendements, et un batiment monte la ne produirait rien.
         'archetypes': json.loads(json.dumps(PlanetArchetype.serialize_all())),
         'starting': starting(),
+        'ships': ships(),
+        'fleet': fleet(),
+    }
+
+
+def ships():
+    """
+    Les coques, une par membre de `ShipType`, dans l'ordre de l'enum.
+    ---
+    Couts et integrite de l'enum, prerequis par `technology_requirements` :
+    `JsonUtility` ne lit pas `{"technologies": {"ciblage": 1}}`, et c'est la
+    forme indexee que le panneau lit deja pour les batiments. La duree
+    d'assemblage n'est pas tabulee — elle depend du chantier naval, et sa
+    regle tient dans `fleet()` : la recopier par coque ouvrirait une seconde
+    source.
+    """
+    return [{
+        'name': ship.name,
+        'base_cost': dict(ship.value['base_cost']),
+        'integrity': ship.value['integrity'],
+        'technologies': technology_requirements(ship),
+    } for ship in ShipType]
+
+
+def fleet():
+    """
+    Les constantes du voyage et de l'assemblage.
+    ---
+    Les reglages de galaxie a leur DEFAUT : une partie solo n'en a pas
+    d'autres. `ship_seconds_per_integrity` porte la regle de
+    `ShipType.duration` (integrite / 2500 x (1 + chantier naval) x 60).
+    """
+    return {
+        'travel_seconds_per_unit': TRAVEL_SECONDS_PER_UNIT,
+        'fleet_speed_multiplier': DEFAULTS['fleet_speed_multiplier'],
+        'build_time_divider': DEFAULTS['build_time_divider'],
+        'ship_seconds_per_integrity': 60.0 / 2500,
     }
 
 

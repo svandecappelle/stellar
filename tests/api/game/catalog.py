@@ -119,5 +119,18 @@ def test_every_hull_and_the_travel_rule_are_exported():
         assert abs(ship.value['integrity'] * rule['ship_seconds_per_integrity']
                    - ship.duration(Shipyard())) < 1e-9
     assert rule['travel_seconds_per_unit'] > 0
-    assert rule['fleet_speed_multiplier'] > 0
-    assert rule['build_time_divider'] > 0
+    # Les reglages ont quitte `fleet` pour `settings` : une copie a leur defaut
+    # ici serait une seconde source, que le solo lirait a la place des siens.
+    assert 'fleet_speed_multiplier' not in rule
+    assert 'build_time_divider' not in rule
+
+
+def test_catalog_settings_are_the_api_parameters():
+    """
+    La section `settings` est la liste `parameters` de la route, au caractere
+    pres : le client compare les deux, et l'ecran de creation lit la premiere
+    faute de galaxie a interroger.
+    """
+    from app.models.game.settings import PARAMETERS
+
+    assert catalog.catalog()['settings'] == [p.serialize for p in PARAMETERS]

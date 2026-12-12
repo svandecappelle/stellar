@@ -698,6 +698,64 @@ def test_dump_galaxy(client, session, base_universe):
 
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
 @pytest.mark.usefixtures("authenticate_as_user")
+def test_dump_galaxy_settings(client, session, base_universe):
+    """
+    Les reglages d'une galaxie, pour `GalaxySettingsWiringCheck`.
+
+    Quatre reponses, une par etat que le client doit savoir lire : aux
+    defauts, apres un ecart (le createur est moderateur), lue par un joueur qui
+    ne modere pas, et le refus d'une valeur hors bornes — dont le client
+    affiche le message tel quel.
+
+    `settings` et `overrides` sont des objets a cles libres, que `JsonUtility`
+    laisse vides sans rien dire : seul un echantillon reel prouve que le client
+    les relit par un autre chemin.
+    """
+    from app.models.role import RoleType
+    from app.models.user import User
+
+    name = 'fixture-settings'
+    answer = client.post('/api/galaxy/create', json={
+        'name': name, 'sectors': 3, 'properties': {}})
+    assert answer.status_code in (200, 201), answer.json
+
+    answer = client.get('/api/galaxy/%s/settings' % name)
+    assert answer.status_code == 200
+    assert answer.json['can_edit'] and not answer.json['overrides']
+    write('settings-default.json', answer.json, family='GalaxySettingsFixtures')
+
+    answer = client.post('/api/galaxy/%s/settings' % name,
+                         json={'settings': {'resource_gain_multiplier': 5}})
+    assert answer.status_code == 200, answer.json
+    answer = client.get('/api/galaxy/%s/settings' % name)
+    assert answer.json['overrides'] == {'resource_gain_multiplier': 5.0}
+    write('settings-overridden.json', answer.json, family='GalaxySettingsFixtures')
+
+    answer = client.post('/api/galaxy/%s/settings' % name,
+                         json={'settings': {'build_time_divider': 2000}})
+    assert answer.status_code == 400, answer.json
+    write('settings-refused.json', answer.json, family='GalaxySettingsFixtures')
+
+    # Le meme joueur cesse de moderer, un autre prend la main : c'est ce que
+    # voit quiconque rejoint une galaxie qu'il n'a pas creee. La route a pose
+    # le role dans sa propre requete : on relit avant de le retirer.
+    session.expire_all()
+    user = me(session, base_universe)
+    for role in user.roles:
+        if role.role_type == RoleType.moderator.value and role.scope == name:
+            role.deleted_at = datetime.utcnow()
+    session.query(User).filter(User.username == 'admin').one() \
+        .add_role(RoleType.moderator, scope=name)
+    session.commit()
+
+    answer = client.get('/api/galaxy/%s/settings' % name)
+    assert answer.status_code == 200
+    assert not answer.json['can_edit'] and answer.json['moderators'] == ['admin']
+    write('settings-reader.json', answer.json, family='GalaxySettingsFixtures')
+
+
+@pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
+@pytest.mark.usefixtures("authenticate_as_user")
 def test_dump_research(client, session, base_universe):
     """
     L'arbre technologique et l'etat du joueur dedans, pour

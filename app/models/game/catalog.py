@@ -30,7 +30,7 @@ import sys
 from app.models.game.buildings import BuildingType
 from app.models.game.fleet import TRAVEL_SECONDS_PER_UNIT
 from app.models.game.planet import PlanetArchetype
-from app.models.game.settings import DEFAULTS
+from app.models.game.settings import PARAMETERS
 from app.models.game.ship import ShipType
 from app.models.game.technologies.technology_type import (
     technology_requirements, tree)
@@ -118,6 +118,11 @@ def catalog():
         'starting': starting(),
         'ships': ships(),
         'fleet': fleet(),
+        # Les reglages de galaxie, decrits par la serialisation meme que rend
+        # `/api/galaxy/<nom>/settings` (champ `parameters`) : le solo les regle
+        # sans serveur, et l'ecran de creation les presente avant que la
+        # galaxie existe. Un controle du client exige l'egalite au caractere.
+        'settings': [parameter.serialize for parameter in PARAMETERS],
     }
 
 
@@ -144,14 +149,14 @@ def fleet():
     """
     Les constantes du voyage et de l'assemblage.
     ---
-    Les reglages de galaxie a leur DEFAUT : une partie solo n'en a pas
-    d'autres. `ship_seconds_per_integrity` porte la regle de
-    `ShipType.duration` (integrite / 2500 x (1 + chantier naval) x 60).
+    Les reglages de galaxie n'y figurent plus : ils vivent dans `settings`,
+    avec leurs bornes, et une partie solo les regle comme une galaxie en
+    ligne. Les garder ici a leur defaut ferait une seconde source.
+    `ship_seconds_per_integrity` porte la regle de `ShipType.duration`
+    (integrite / 2500 x (1 + chantier naval) x 60).
     """
     return {
         'travel_seconds_per_unit': TRAVEL_SECONDS_PER_UNIT,
-        'fleet_speed_multiplier': DEFAULTS['fleet_speed_multiplier'],
-        'build_time_divider': DEFAULTS['build_time_divider'],
         'ship_seconds_per_integrity': 60.0 / 2500,
     }
 

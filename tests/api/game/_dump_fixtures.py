@@ -784,6 +784,36 @@ def test_dump_research(client, session, base_universe):
     assert state.json['pending'], "aucune recherche en cours"
     write('api-state.json', state.json, family='ResearchFixtures')
 
+    # Des niveaux TENUS : sans eux, la recherche solo n'est comparee qu'au
+    # niveau zero, ou aucun modificateur ne joue — `calcul` raccourcit les
+    # durees, les reductions de cout baissent les prix, et rien ne le
+    # prouverait. Offerts (`now=True`) : ce sont les effets qu'on veut, pas
+    # le chemin pour les obtenir. Aucune doctrine : leurs voies n'exportent
+    # pas leurs effets, le client ne peut pas les rejouer.
+    from app.models.game.technologies.technology import Technology
+    from app.models.game.technologies.technology_type import TechnologyType
+
+    granted = []
+    for node in tree.json['nodes']:
+        if node['kind'] == 'doctrine' or node.get('tier_requirement'):
+            continue
+        if node.get('prerequisites') and node['name'] != 'calcul':
+            continue
+        tech_type = TechnologyType.get_by_name(node['name'])
+        if tech_type is None:
+            continue
+        technology = Technology.get(user=user, type=tech_type)
+        for _ in range(2 if node['name'] == 'calcul' else 1):
+            if not tech_type.is_maxed(technology.level or 0):
+                technology.increase(now=True)
+        granted.append(node['name'])
+    session.commit()
+    assert 'calcul' in granted, "calcul absent : aucun reducteur de duree n'est tenu"
+
+    held = client.get('/api/technologies')
+    assert held.status_code == 200
+    write('api-state-held.json', held.json, family='ResearchFixtures')
+
 
 def _fleet_galaxy(client, name, points):
     """

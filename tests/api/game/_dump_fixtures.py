@@ -192,6 +192,23 @@ def test_dump(client, session, base_universe):
     assert answer.json['lines'][0]['throughput'] > 0
     write('trade-lines.json', answer.json)
 
+    # Les batteries que tient un monde : ce que lit l'onglet des defenses pour
+    # son « xN ». `Defense.serialize` rend `quantity` et non le `count` de la
+    # colonne — exactement le genre de nom que JsonUtility laisse a zero.
+    from app.models.game.defense import Defense, DefenseType
+
+    battery = next((d for d in colony.defenses if d.type == DefenseType.FlackCannon), None)
+    if battery is None:
+        battery = Defense(colony.id, DefenseType.FlackCannon)
+        session.add(battery)
+    battery.increment(2)
+    session.commit()
+
+    answer = client.get('/api/territory/%d/defenses' % colony.id)
+    assert answer.status_code == 200
+    assert any(d['type'] == 'FlackCannon' and d['quantity'] >= 2 for d in answer.json)
+    write('territory-defenses.json', answer.json)
+
 
 @pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
 def test_dump_territory_rules():

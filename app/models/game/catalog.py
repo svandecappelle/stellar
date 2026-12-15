@@ -28,6 +28,7 @@ import json
 import sys
 
 from app.models.game.buildings import BuildingType
+from app.models.game.defense import DefenseType
 from app.models.game.fleet import TRAVEL_SECONDS_PER_UNIT
 from app.models.game.planet import PlanetArchetype
 from app.models.game.settings import PARAMETERS
@@ -117,6 +118,7 @@ def catalog():
         'archetypes': json.loads(json.dumps(PlanetArchetype.serialize_all())),
         'starting': starting(),
         'ships': ships(),
+        'defenses': defenses(),
         'fleet': fleet(),
         # Les reglages de galaxie, decrits par la serialisation meme que rend
         # `/api/galaxy/<nom>/settings` (champ `parameters`) : le solo les regle
@@ -145,6 +147,23 @@ def ships():
     } for ship in ShipType]
 
 
+def defenses():
+    """
+    Les batteries, une par membre de `DefenseType`, dans l'ordre de l'enum.
+    ---
+    La meme forme que `ships()`, pour la meme raison : le client recopiait ces
+    couts a la main, avec des prerequis inventes (« Laser tech 5 ») que le
+    serveur n'a jamais exiges. La duree suit la regle de `DefenseType.duration`,
+    portee par `fleet()`.
+    """
+    return [{
+        'name': defense.name,
+        'base_cost': dict(defense.value['base_cost']),
+        'integrity': defense.value['integrity'],
+        'technologies': technology_requirements(defense),
+    } for defense in DefenseType]
+
+
 def fleet():
     """
     Les constantes du voyage et de l'assemblage.
@@ -153,11 +172,14 @@ def fleet():
     avec leurs bornes, et une partie solo les regle comme une galaxie en
     ligne. Les garder ici a leur defaut ferait une seconde source.
     `ship_seconds_per_integrity` porte la regle de `ShipType.duration`
-    (integrite / 2500 x (1 + chantier naval) x 60).
+    (integrite / 2500 x (1 + chantier naval) x 60), et
+    `defense_seconds_per_integrity` celle de `DefenseType.duration` — la meme
+    aujourd'hui, mais deux regles du serveur qui peuvent diverger.
     """
     return {
         'travel_seconds_per_unit': TRAVEL_SECONDS_PER_UNIT,
         'ship_seconds_per_integrity': 60.0 / 2500,
+        'defense_seconds_per_integrity': 60.0 / 2500,
     }
 
 

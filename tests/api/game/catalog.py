@@ -125,6 +125,30 @@ def test_every_hull_and_the_travel_rule_are_exported():
     assert 'build_time_divider' not in rule
 
 
+def test_every_defense_and_its_rule_are_exported():
+    """
+    Le solo assemble les batteries sans serveur, et l'onglet des defenses lit
+    ses couts ici : chaque piece porte cout, integrite et prerequis de
+    `DefenseType`, et la regle de duree est celle de `DefenseType.duration`.
+    """
+    from app.models.game.defense import DefenseType
+
+    class Shipyard:
+        level = 0
+
+    exported = {defense['name']: defense for defense in catalog.defenses()}
+    assert set(exported) == {d.name for d in DefenseType}
+    assert exported['FlackCannon']['technologies'] == []
+    assert [t['name'] for t in exported['LaserArtillery']['technologies']] == ['laser']
+
+    rule = catalog.fleet()
+    for defense in DefenseType:
+        assert exported[defense.name]['base_cost'] == defense.value['base_cost']
+        assert exported[defense.name]['integrity'] == defense.value['integrity']
+        assert abs(defense.value['integrity'] * rule['defense_seconds_per_integrity']
+                   - defense.duration(Shipyard())) < 1e-9
+
+
 def test_catalog_settings_are_the_api_parameters():
     """
     La section `settings` est la liste `parameters` de la route, au caractere

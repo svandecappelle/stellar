@@ -438,10 +438,43 @@ def test_dump_works(client, session, base_universe):
     # pour « le meme systeme » et ne prouveraient rien de la colonne.
     for territory, label in ((first, 'Achernar'), (second, 'Betelgeuse'), (idle, 'Capella')):
         territory.system.name = label
-    session.commit()
 
-    for territory in (first, second):
-        answer = client.post('/api/territory/%d/mater_extractor' % territory.id)
+    # De quoi payer les commandes d'unites plus bas : le titane, les credits et
+    # les bras, qu'un monde neuf n'a pas. Poses AVANT toute requete, comme le
+    # reste du stock : une requete peut laisser ces objets hors de la session,
+    # et un stock ecrit ensuite ne partait pas en base — la commande etait
+    # refusee faute de titane, le generateur s'arretait sans rien ecrire, et
+    # l'echantillon gardait l'ancienne forme sans un mot.
+    first.titanium, first.credits = 10 ** 7, 10 ** 7
+    first.population = max(first.population or 0, 100)
+    idle.iron, idle.credits = 10 ** 7, 10 ** 7
+    idle.population = max(idle.population or 0, 100)
+    session.commit()
+    ids = {'first': first.id, 'second': second.id, 'idle': idle.id}
+
+    # Les commandes d'unites, une par sorte, par les VRAIES routes : Works, la
+    # fiche et la vue Empire lisent `quantity`, `initialQuantity` et
+    # `unitaryDuration` dans `extraArgs`, et le client en tire le restant
+    # entre deux lectures. Une cle renommee ici le laisserait fige, sans un mot.
+    #
+    # A : trois chasseurs, sur le monde qui a aussi un chantier de batiment.
+    # C : trois batteries, sur le monde au repos — une commande n'occupe pas le
+    # chantier, et le controle exige qu'il reste « au repos ».
+    # Aucune des deux ne demande de technologie.
+    #
+    # AVANT les chantiers de batiment, et ce n'est pas un detail : la relation
+    # rend les evenements dans l'ordre de leur creation, et la comparaison de
+    # forme des echantillons lit un tableau sur son premier element. Partie
+    # apres, la commande de A suivait un evenement `building` et n'etait vue de
+    # personne — l'echantillon passait pour inchange, n'etait pas recopie, et le
+    # contrat declarait `initialQuantity` et `unitaryDuration` muets.
+    for key, kind, unit in (('first', 'ship', 'Fighter'), ('idle', 'defense', 'FlackCannon')):
+        answer = client.post('/api/territory/%d/%s' % (ids[key], kind),
+                             json={"items": [{"type": unit, "quantity": 3}]})
+        assert answer.status_code == 200, (kind, answer.json)
+
+    for key in ('first', 'second'):
+        answer = client.post('/api/territory/%d/mater_extractor' % ids[key])
         assert answer.status_code == 200, answer.json
 
     # Un corps vide, comme le client (`RestClient.Post(url, null)`).
@@ -459,6 +492,17 @@ def test_dump_works(client, session, base_universe):
     assert works[first.id][0]['finishingAt'] != works[second.id][0]['finishingAt'], \
         "deux chantiers de meme duree ne donnent aucun ordre a prouver"
     assert worlds[first.id]['system']['name'] != worlds[second.id]['system']['name']
+
+    # Les commandes rendues par la vue d'empire, avec ce que le decompte lit.
+    for tid, kind, unit in ((first.id, 'ship', 'Fighter'), (idle.id, 'defense', 'FlackCannon')):
+        orders = [e for e in worlds[tid]['events'] if e['eventType'] == kind]
+        assert len(orders) == 1, worlds[tid]['events']
+        args = orders[0]['extraArgs']
+        assert args['name'] == unit
+        assert args['initialQuantity'] == 3 and args['quantity'] == 3, args
+        assert args['unitaryDuration'] > 0, args
+    assert worlds[first.id]['events'][0]['eventType'] == 'ship', \
+        "la commande doit preceder le chantier, sinon la forme ne la voit pas"
     write('galaxy-empire.json', answer.json)
 
 

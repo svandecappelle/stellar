@@ -1040,6 +1040,156 @@ def test_dump_fleets(client, session, base_universe):
     _dump_receivers(session, user)
 
 
+COMBAT_README = """# CombatFixtures
+
+Genere par `tests/api/game/_dump_fixtures.py` (`test_dump_combat`), depuis le
+depot serveur. Ne pas ecrire a la main.
+
+Le combat a l'arrivee d'une flotte (COMBAT-1). La regle est
+`app/models/game/combat.py` (`CombatRule.resolve`), pure et sans alea : le
+moteur solo (COMBAT-2) devra la porter et retrouver ces sorties A L'EGALITE.
+
+Chaque cas porte :
+
+* `technologies` — ce que chaque camp tient (niveaux, ou voie d'une doctrine) ;
+* `input` — les deux camps tels que l'appelant les passe a `resolve` : une
+  ligne par lot (`kind` ship/defense, `type`, `count`, `owner`), `attack` et
+  `integrity` unitaires DEJA modifiees par la recherche (Power, Resistance),
+  avant tout arrondi ;
+* `result` — la sortie de `resolve` sur cette entree : lignes arrondies,
+  puissance, pertes par ligne (`lost`), issue de chaque camp ;
+* `report` — le rapport tel que `GET /api/combat/reports` le rend au camp qui
+  arrive, apres le vrai combat joue a l'arrivee.
+
+Cas : `combat-victory`, `combat-defeat`, `combat-stalemate`,
+`combat-defenses` (des defenses seules en face), `combat-targeting-precision`
+(le defenseur tient `ciblage`, qui porte Power sur ses defenses ; l'attaquant
+la voie `precision` de `doctrine_industrielle`, Resistance sur ses coques).
+`reports.json` est la reponse entiere de l'API pour le joueur connecte,
+defenseur d'un statu quo.
+"""
+
+
+@pytest.mark.skipif(not OUT, reason="FIXTURE_OUT absent : rien a ecrire")
+@pytest.mark.usefixtures("authenticate_as_user")
+def test_dump_combat(client, session, base_universe):
+    """
+    Les combats a l'arrivee, pour la parite du moteur solo (COMBAT-2).
+
+    L'entree de `resolve` est relevee AVANT l'arrivee, sur les memes lignes
+    que le combat lira : c'est elle que le moteur solo devra reconstruire, et
+    un controle qui la devinerait ne prouverait que sa propre supposition.
+    """
+    from app.models.game.combat import CombatRule
+    from app.models.game.combat_report import CombatParty, CombatReport
+    from app.models.game.defense import DefenseType
+    from app.models.game.fleet import Fleet
+    from app.models.game.technologies.technology import Technology
+    from app.models.game.technologies.technology_type import TechnologyType
+    from tests.api.game.test_combat import arrive, rival, squadron
+
+    def camp(fleets=(), worlds=()):
+        side = ([], [])
+        for fleet in fleets:
+            for ship in sorted(fleet.ships, key=lambda s: s.type.name):
+                if ship.count > 0:
+                    CombatReport._enlist(side, 'ship', ship, fleet.user)
+        for world in worlds:
+            for defense in sorted(world.defenses, key=lambda d: d.type.name):
+                if defense.count > 0:
+                    CombatReport._enlist(side, 'defense', defense, world.user)
+        return side[0]
+
+    def fight(name, attacker, fleet, target_id, defenders, worlds=(), technologies=None):
+        raw_a = camp(fleets=[fleet])
+        raw_b = camp(fleets=defenders, worlds=worlds)
+        arrive(session, fleet, target_id)
+        Fleet.catch_up_arrivals()
+        session.commit()
+
+        result = CombatRule.resolve(raw_a, raw_b)
+        party = session.query(CombatParty)\
+            .filter(CombatParty.user_id == attacker.id)\
+            .order_by(CombatParty.id.desc()).first()
+        assert party is not None, name
+        report = party.serialize
+        # Le rapport du vrai combat et la regle rejouee sur l'entree relevee
+        # doivent dire la meme chose : sinon l'entree n'est pas celle du combat.
+        assert report['attacker']['losses'] == CombatRule.losses_by_type(result['a']), name
+        assert report['defender']['losses'] == CombatRule.losses_by_type(result['b']), name
+        write(name, {
+            'technologies': technologies or {'attacker': {}, 'defender': {}},
+            'input': {'a': raw_a, 'b': raw_b},
+            'result': result,
+            'report': report,
+        }, family='CombatFixtures')
+        return result
+
+    # Victoire : dix chasseurs sur deux.
+    a, home = rival(session, base_universe, 'raider-v', '20_1_1')
+    d, target = rival(session, base_universe, 'holder-v', '21_1_1')
+    held = squadron(session, target.id, d, Fighter=2)
+    result = fight('combat-victory.json', a, squadron(session, home.id, a, Fighter=10),
+                   target.id, [held])
+    assert result['a']['outcome'] == 'victory'
+
+    # Defaite : un chasseur sur dix — et une coque civile qui l'accompagne.
+    a, home = rival(session, base_universe, 'raider-d', '20_2_1')
+    d, target = rival(session, base_universe, 'holder-d', '21_2_1')
+    held = squadron(session, target.id, d, Fighter=10)
+    result = fight('combat-defeat.json', a,
+                   squadron(session, home.id, a, Fighter=1, ColonyShip=1), target.id, [held])
+    assert result['a']['outcome'] == 'defeat'
+
+    # Defenses seules : aucune flotte en face, une batterie et un bouclier.
+    a, home = rival(session, base_universe, 'raider-w', '20_3_1')
+    d, target = rival(session, base_universe, 'holder-w', '21_3_1')
+    world = target.territories[0]
+    world.add(type=DefenseType.FlackCannon, amount=3)
+    world.add(type=DefenseType.Shield, amount=1)
+    session.commit()
+    fight('combat-defenses.json', a, squadron(session, home.id, a, Fighter=6),
+          target.id, [], worlds=[world])
+
+    # Ciblage et precision tenus : ciblage porte sur les DEFENSES, le cas en
+    # met donc dans le camp qui le tient.
+    a, home = rival(session, base_universe, 'raider-p', '20_4_1')
+    d, target = rival(session, base_universe, 'holder-p', '21_4_1')
+    grant(session, d, ciblage=3)
+    Technology.ensure(user=a)
+    Technology.get(user=a, type=TechnologyType.doctrine_industrielle)\
+        .increase(now=True, choice='precision')
+    session.commit()
+    a._modifiers = None
+    d._modifiers = None
+    world = target.territories[0]
+    world.add(type=DefenseType.LaserArtillery, amount=4)
+    session.commit()
+    result = fight('combat-targeting-precision.json', a,
+                   squadron(session, home.id, a, Cruiser=6), target.id, [], worlds=[world],
+                   technologies={'attacker': {'doctrine_industrielle': 'precision'},
+                                 'defender': {'ciblage': 3}})
+    assert result['a']['lines'][0]['integrity'] > ShipType.Cruiser.value['integrity']
+    assert result['b']['lines'][0]['attack'] > DefenseType.LaserArtillery.value['attack']
+
+    # Statu quo, le joueur connecte en defenseur : la reponse entiere de l'API.
+    user = me(session, base_universe)
+    home_world = user.territories[0]
+    held = squadron(session, home_world.system_id, user, Fighter=3)
+    a, home = rival(session, base_universe, 'raider-s', '20_5_1')
+    result = fight('combat-stalemate.json', a, squadron(session, home.id, a, Fighter=3),
+                   home_world.system_id, [held])
+    assert result['a']['outcome'] == result['b']['outcome'] == 'stalemate'
+    answer = client.get('/api/combat/reports')
+    assert answer.status_code == 200, answer.json
+    write('reports.json', answer.json, family='CombatFixtures')
+
+    path = os.path.join(OUT, 'CombatFixtures', 'README.md')
+    with io.open(path, 'w', encoding='utf-8') as out:
+        out.write(COMBAT_README)
+    print('wrote %s' % path)
+
+
 def _dump_receivers(session, user):
     """
     La flotte qui recoit une sortie de chantier, cas par cas : aucune, une,

@@ -57,6 +57,9 @@ def _unit_entry(unit):
         'name': unit.name,
         'cost': unit.value.get('base_cost', {}),
         'integrity': unit.value.get('integrity', 0),
+        # Ce que l'unite inflige au combat, avant recherche : zero pour les
+        # coques civiles et le bouclier, qui ne tirent pas.
+        'attack': unit.value.get('attack', 0),
         'requirements': unit.value.get('requirements', {}),
         # Indexes et libelles — la forme que les clients savent lire, et qui
         # porte de quoi ouvrir le noeud dans la vue recherche.

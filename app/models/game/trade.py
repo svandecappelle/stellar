@@ -235,6 +235,13 @@ class TradeLine(Base):
         le parcourir a chaque tour de chaque monde couterait plus que ce qu'il
         rapporte tant qu'aucun combat ne se joue en route. C'est une limite
         assumee, pas un oubli.
+
+        **Toute flotte etrangere bloque encore, armee ou non** — un cargo
+        comme un croiseur. Le combat a l'arrivee (COMBAT-1,
+        `app/models/game/combat.py`) n'a pas tranche la regle du blocus : faut-il
+        une presence armee pour couper une ligne, une flotte civile qui a
+        survecu en est-elle une ? La question reste ouverte, et la changer ici
+        changerait l'economie de toutes les parties en cours.
         """
         from app.models.game.fleet import Fleet
 

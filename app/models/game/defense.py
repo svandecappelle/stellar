@@ -15,6 +15,9 @@ from app.models.base import Base
 
 
 class DefenseType(enum.Enum):
+    # `attack` : ce qu'une piece inflige en un engagement, avant recherche (voir
+    # `app/models/game/combat.py`). Le bouclier ne tire pas — il encaisse, et
+    # son integrite est justement ce qui absorbe les tirs avant les batteries.
     FlackCannon = {
         "name": "FlackCannon",
         "base_cost": {
@@ -24,6 +27,7 @@ class DefenseType(enum.Enum):
             "population": 1
         },
         "integrity": 2000,
+        "attack": 600,
         "requirements": {}
     }
     MissileBattery = {
@@ -36,6 +40,7 @@ class DefenseType(enum.Enum):
             "population": 2
         },
         "integrity": 2000,
+        "attack": 900,
         "requirements": {
             "technologies": {
                 "ogives": 1
@@ -53,6 +58,7 @@ class DefenseType(enum.Enum):
             "population": 1
         },
         "integrity": 8000,
+        "attack": 2500,
         "requirements": {
             "technologies": {
                 "laser": 1
@@ -70,6 +76,7 @@ class DefenseType(enum.Enum):
             "population": 2
         },
         "integrity": 12000,
+        "attack": 4000,
         "requirements": {
             "technologies": {
                 "atomique": 1
@@ -87,6 +94,7 @@ class DefenseType(enum.Enum):
             "population": 3
         },
         "integrity": 20000,
+        "attack": 7000,
         "requirements": {
             "technologies": {
                 "ogives": 1,
@@ -106,6 +114,7 @@ class DefenseType(enum.Enum):
             "population": 5
     	},
     	"integrity": 200000,
+        "attack": 0,
         "requirements": {
             "technologies": {
                 "boucliers": 1

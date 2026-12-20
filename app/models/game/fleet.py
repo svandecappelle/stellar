@@ -27,12 +27,13 @@ sort de chantier. Voir `receive_construction`.
 import json
 from datetime import datetime, timedelta
 
-from sqlalchemy import Column, Float, Integer, String, DateTime, ForeignKey
+from sqlalchemy import Column, Float, Integer, String, DateTime, ForeignKey, inspect
 from sqlalchemy.orm import relationship
 
 from app.application import db
 from app.models.base import Base
 from app.models.game import starlanes
+from app.models.game.combat_report import CombatReport
 from app.models.game.settings import GalaxySettings
 from app.models.game.ship import Ship
 from logger import logger
@@ -298,6 +299,11 @@ class Fleet(Base):
         et non apres : une flotte arrivee porte encore l'identifiant de celui
         qu'elle a quitte, et le filtre la rangerait au mauvais endroit.
         """
+        # Les arrivees de tout le monde d'abord : une flotte etrangere arrivee
+        # sur les mondes du joueur s'y est battue, qu'elle soit a lui ou non,
+        # et il doit le lire sans attendre que l'autre ouvre sa carte.
+        cls.catch_up_arrivals()
+
         travelling = db.session.query(Fleet)\
             .filter(cls.user_id == user.id)\
             .filter(cls.travel_route.isnot(None))\
@@ -310,6 +316,45 @@ class Fleet(Base):
             db.session.flush()
 
         return travelling
+
+    @classmethod
+    def catch_up_arrivals(cls):
+        """
+        Pose toutes les flottes dont le voyage est echu, tous joueurs confondus,
+        dans l'ordre de leurs dates d'arrivee.
+        ---
+        C'est ce qui rend un combat independant de qui lit le premier : deux
+        flottes arrivees l'une apres l'autre se battent dans cet ordre, que la
+        lecture vienne de l'un, de l'autre ou d'un troisieme. Rattrapees chacune
+        a la lecture de son proprietaire, la seconde arrivee pouvait se jouer
+        avant la premiere. A egalite de date, l'identifiant tranche.
+        """
+        now = datetime.utcnow()
+        travelling = db.session.query(Fleet)\
+            .filter(cls.travel_route.isnot(None))\
+            .all()
+
+        due = sorted(
+            (f for f in travelling if f.is_travelling and f.arriving_at <= now),
+            key=lambda f: (f.arriving_at, f.id))
+        for fleet in due:
+            fleet.refresh()
+
+        if due:
+            db.session.flush()
+        return due
+
+    @property
+    def arriving_at(self):
+        """
+        La date d'arrivee a destination : depart plus la somme des sauts.
+        ---
+        C'est la date du combat, et non celle ou l'arrivee est constatee : le
+        serveur n'a pas de boucle de jeu, il rattrape a la lecture.
+        """
+        if not self.is_travelling:
+            return None
+        return self.travel_started_at + timedelta(seconds=sum(self.legs))
 
     @property
     def route(self):
@@ -361,6 +406,7 @@ class Fleet(Base):
 
         if index >= len(self.legs):
             arrived_at = route[-1]
+            arrival_date = self.arriving_at
             logger.info(f"Fleet {self.id} arrived in system {arrived_at}", infos=dict(
                 fleet_id=self.id,
                 system_id=arrived_at,
@@ -379,6 +425,16 @@ class Fleet(Base):
             self.position_y = 0.0
             self.position_z = 0.0
             self.orbiting_territory_id = None
+
+            # La destination seule se dispute : les relais traverses n'arretent
+            # pas la flotte, comme ils n'arretent pas le blocus. Le combat est
+            # joue a la date d'arrivee, et peut supprimer cette flotte.
+            # Une flotte hors de toute session n'a rien a affronter : le combat
+            # reunit les forces lues en base, et elle n'y est pas — c'est la
+            # flotte des tests du voyage seul, qui n'ont pas de base du tout.
+            # Une flotte ajoutee mais pas encore ecrite, elle, se bat.
+            if not inspect(self).transient:
+                CombatReport.engage(self, at=arrival_date)
             return True
 
         if self.system_id != route[index]:

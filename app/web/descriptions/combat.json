@@ -1,0 +1,17 @@
+{
+    "/api/combat/reports": {
+        "tags": [
+            "Combat"
+        ],
+        "method": "GET",
+        "summary": "List the combat reports where the player held a side, newest first",
+        "responses": {
+            "200": {
+                "description": "Combat reports: date, system, both sides, losses by type, outcome for the player"
+            },
+            "401": {
+                "description": "Not authorized"
+            }
+        }
+    }
+}

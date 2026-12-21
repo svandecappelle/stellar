@@ -145,6 +145,63 @@ class TestCombatRule:
         assert not CombatRule.resolve([line('Freighter', 2)], [line('ColonyShip', 1, owner=2)])['fought']
 
 
+class TestShield:
+    """Le bouclier boit les degats avant les batteries (ticket 75)."""
+
+    def test_only_the_shield_absorbs(self):
+        # Le critere est structurel (defense a attaque nulle) : ce compte dit
+        # qu'il ne designe aujourd'hui que le Shield, et aucune coque.
+        absorbing = [d.name for d in DefenseType
+                     if CombatRule.absorbs(CombatRule.normalize([line(d.name, 1, kind='defense')])[0])]
+        assert absorbing == ['Shield']
+        for ship in ShipType:
+            assert not CombatRule.absorbs(CombatRule.normalize([line(ship.name, 1)])[0]), ship.name
+
+    def test_shield_spares_the_batteries(self):
+        # La meme attaque, le meme monde, avec et sans bouclier : six chasseurs
+        # (3 000) abattent une batterie (2 000) a nu, aucune derriere le Shield.
+        attack = [line('Fighter', 6)]
+        bare = CombatRule.resolve(attack, [line('FlackCannon', 3, kind='defense', owner=2)])
+        shielded = CombatRule.resolve(attack, [line('FlackCannon', 3, kind='defense', owner=2),
+                                               line('Shield', 1, kind='defense', owner=2)])
+        assert bare['b']['lost'] == [1]
+        assert shielded['b']['lost'] == [0, 0]
+        assert shielded['b']['lost'][0] < bare['b']['lost'][0]
+
+    def test_damage_under_the_reserve_kills_nothing(self):
+        lines = CombatRule.normalize([line('FlackCannon', 20, kind='defense'),
+                                      line('Shield', 1, kind='defense'), line('Fighter', 4)])
+        assert CombatRule.losses(lines, 199999) == [0, 0, 0]
+
+    def test_damage_equal_to_the_reserve_breaks_the_shield_alone(self):
+        # La borne suit COMBAT-1 : des degats qui couvrent l'integrite entiere
+        # d'une coque l'abattent. Le bouclier tombe, mais il a tout bu : rien
+        # ne passe aux batteries.
+        lines = CombatRule.normalize([line('FlackCannon', 20, kind='defense'),
+                                      line('Shield', 1, kind='defense'), line('Fighter', 4)])
+        assert CombatRule.losses(lines, 200000) == [0, 1, 0]
+
+    def test_breached_shield_passes_the_rest_on(self):
+        # 230 000 : le bouclier (200 000) tombe, les 30 000 restants abattent
+        # quinze batteries — les plus fragiles d'abord, le croiseur intact.
+        lines = CombatRule.normalize([line('Cruiser', 2), line('Shield', 1, kind='defense'),
+                                      line('FlackCannon', 20, kind='defense')])
+        assert CombatRule.losses(lines, 230000) == [0, 1, 15]
+
+    def test_drunk_shields_fall_smallest_first(self):
+        # Deux boucliers, 250 000 : un seul est couvert en entier, l'autre a bu
+        # le reste sans tomber — rien n'atteint la batterie.
+        lines = CombatRule.normalize([line('Shield', 2, kind='defense'),
+                                      line('FlackCannon', 1, kind='defense')])
+        assert CombatRule.losses(lines, 250000) == [1, 0]
+
+    def test_lone_shield_still_falls(self):
+        # Un camp sans arme perd tout, et cette regle passe avant le bouclier.
+        result = CombatRule.resolve([line('Fighter', 1)], [line('Shield', 1, kind='defense', owner=2)])
+        assert result['b']['lost'] == [1]
+        assert result['b']['outcome'] == DEFEAT
+
+
 # ── A l'arrivee ──────────────────────────────────────────────────────────────
 
 class TestArrival:

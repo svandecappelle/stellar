@@ -1061,8 +1061,17 @@ Chaque cas porte :
 * `report` — le rapport tel que `GET /api/combat/reports` le rend au camp qui
   arrive, apres le vrai combat joue a l'arrivee.
 
+Le bouclier (une defense a attaque nulle, `CombatRule.absorbs`) boit les
+degats AVANT toute autre ligne : ses integrites font une reserve commune, il
+ne perd que les coques entieres que l'absorbe couvre, et seul ce qui depasse
+la reserve passe aux autres lignes, plus petite integrite d'abord. Un camp
+sans aucune attaque perd tout, bouclier compris : cette regle passe avant.
+
 Cas : `combat-victory`, `combat-defeat`, `combat-stalemate`,
-`combat-defenses` (des defenses seules en face), `combat-targeting-precision`
+`combat-defenses` (des batteries et un bouclier seuls en face : le bouclier
+boit tout, le defenseur ne perd rien), `combat-shield-breached` (soixante
+croiseurs passent la reserve : le bouclier tombe, le reste abat les
+batteries), `combat-targeting-precision`
 (le defenseur tient `ciblage`, qui porte Power sur ses defenses ; l'attaquant
 la voie `precision` de `doctrine_industrielle`, Resistance sur ses coques).
 `reports.json` est la reponse entiere de l'API pour le joueur connecte,
@@ -1148,8 +1157,23 @@ def test_dump_combat(client, session, base_universe):
     world.add(type=DefenseType.FlackCannon, amount=3)
     world.add(type=DefenseType.Shield, amount=1)
     session.commit()
-    fight('combat-defenses.json', a, squadron(session, home.id, a, Fighter=6),
-          target.id, [], worlds=[world])
+    result = fight('combat-defenses.json', a, squadron(session, home.id, a, Fighter=6),
+                   target.id, [], worlds=[world])
+    # Le bouclier boit les 3 000 de degats : aucune batterie ne tombe.
+    assert CombatRule.losses_by_type(result['b']) == {}, result['b']
+
+    # Bouclier brise : soixante croiseurs (240 000) passent la reserve d'un
+    # Shield (200 000), et les 40 000 restants tombent sur les batteries, les
+    # plus fragiles d'abord.
+    a, home = rival(session, base_universe, 'raider-b', '20_6_1')
+    d, target = rival(session, base_universe, 'holder-b', '21_6_1')
+    world = target.territories[0]
+    world.add(type=DefenseType.FlackCannon, amount=30)
+    world.add(type=DefenseType.Shield, amount=1)
+    session.commit()
+    result = fight('combat-shield-breached.json', a, squadron(session, home.id, a, Cruiser=60),
+                   target.id, [], worlds=[world])
+    assert CombatRule.losses_by_type(result['b']) == {'Shield': 1, 'FlackCannon': 20}, result['b']
 
     # Ciblage et precision tenus : ciblage porte sur les DEFENSES, le cas en
     # met donc dans le camp qui le tient.

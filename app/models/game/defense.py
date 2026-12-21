@@ -17,7 +17,9 @@ from app.models.base import Base
 class DefenseType(enum.Enum):
     # `attack` : ce qu'une piece inflige en un engagement, avant recherche (voir
     # `app/models/game/combat.py`). Le bouclier ne tire pas — il encaisse, et
-    # son integrite est justement ce qui absorbe les tirs avant les batteries.
+    # son integrite est justement ce qui absorbe les tirs avant les batteries
+    # (`CombatRule.absorbs` : c'est son attaque NULLE qui le fait reserve, pas
+    # son nom — une defense ajoutee ici a attaque nulle boirait aussi).
     FlackCannon = {
         "name": "FlackCannon",
         "base_cost": {

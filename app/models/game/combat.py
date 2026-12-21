@@ -28,9 +28,27 @@ Un seul engagement, simultane, sans round montre ni horloge :
     la plus grande — tant que les degats restants couvrent l'integrite
     entiere d'une coque. Ce qui ne la couvre pas est perdu : il n'y a pas de
     demi-coque, et rien ne se reporte a un engagement suivant ;
+  * le BOUCLIER boit les degats AVANT tout le reste. Une ligne absorbante est
+    une defense a attaque nulle (`absorbs`) — aujourd'hui le seul Shield. Ses
+    integrites mises en commun font une reserve ; les degats y sont pris
+    d'abord, et seul ce qui la depasse atteint les autres lignes, dans l'ordre
+    ci-dessus. Le bouclier couvre tout son camp, flottes a quai comprises.
+    Il ne perd que les coques entieres que l'absorbe couvre, la plus petite
+    integrite d'abord : entame sans etre brise, il a quand meme bu ses degats
+    — c'est son role, pas un report d'un engagement a l'autre. Brise (les
+    degats atteignent la reserve), il tombe en entier et seul l'excedent
+    passe aux batteries : a l'egalite exacte, le bouclier tombe et rien
+    d'autre. Sans cette regle il etait la coque la plus solide du camp,
+    donc la derniere touchee : les batteries tombaient comme s'il
+    n'existait pas.
+    Le critere est structurel, pas un nom : une future defense CIVILE a
+    attaque nulle deviendrait absorbante a tort. Il suppose aussi qu'aucun
+    modificateur `Power` ne rend positive une attaque nulle (l'application
+    est multiplicative) ;
   * un camp sans aucune attaque qui affronte une attaque non nulle perd TOUT.
     Une flotte civile ne s'echappe pas d'une presence armee : elle n'a rien
-    pour l'occuper pendant qu'elle fuit.
+    pour l'occuper pendant qu'elle fuit. Cette regle passe AVANT le bouclier :
+    un Shield seul n'a rien a proteger, et tombe.
 
 Calcul en entiers : les valeurs unitaires sont arrondies une seule fois, a
 l'entree. Un flottant qui roulerait d'une ligne a l'autre ferait diverger le
@@ -81,17 +99,39 @@ class CombatRule(object):
         return sum(line['attack'] * line['count'] for line in lines)
 
     @staticmethod
-    def losses(lines, damage):
+    def absorbs(line):
+        """Une ligne qui boit les degats avant les autres : une defense qui ne tire pas."""
+        return line['kind'] == 'defense' and line['attack'] == 0
+
+    @classmethod
+    def losses(cls, lines, damage):
         """
         Les coques perdues par ligne, dans l'ordre des lignes recues.
+
+        D'abord la reserve des boucliers, puis les autres lignes sur ce qui la
+        depasse. `lost` reste aligne sur `lines` : l'appelant ne sait pas
+        qu'il y a deux passes.
+        """
+        lost = [0] * len(lines)
+        shields = [i for i, line in enumerate(lines) if cls.absorbs(line)]
+        others = [i for i, line in enumerate(lines) if not cls.absorbs(line)]
+        reserve = sum(lines[i]['integrity'] * lines[i]['count'] for i in shields)
+        absorbed = min(damage, reserve)
+        cls._whole_hulls(lines, shields, absorbed, lost)
+        cls._whole_hulls(lines, others, damage - absorbed, lost)
+        return lost
+
+    @staticmethod
+    def _whole_hulls(lines, indices, damage, lost):
+        """
+        Retire de `indices` les coques entieres que `damage` couvre, dans `lost`.
 
         Plus petite integrite d'abord ; a egalite, l'ordre des lignes, que
         l'appelant rend deterministe. On s'arrete a la premiere ligne dont une
         coque entiere n'est plus couverte : les suivantes sont au moins aussi
         solides, aucune ne tomberait.
         """
-        lost = [0] * len(lines)
-        order = sorted(range(len(lines)), key=lambda i: (lines[i]['integrity'], i))
+        order = sorted(indices, key=lambda i: (lines[i]['integrity'], i))
         left = damage
         for index in order:
             line = lines[index]
@@ -100,7 +140,6 @@ class CombatRule(object):
             left -= killed * line['integrity']
             if killed < line['count']:
                 break
-        return lost
 
     @staticmethod
     def armed(lines, lost):

@@ -1,0 +1,169 @@
+# -*- coding: utf-8 -*-
+
+"""
+La regle du combat : deux camps entrent, deux camps sortent, et rien d'autre.
+
+Une classe PURE. Elle n'importe ni la base, ni un generateur aleatoire, ni
+l'horloge : le moteur solo (COMBAT-2) doit la porter en C# et retrouver le
+meme resultat a l'egalite pres, sur les echantillons `CombatFixtures`. Tout ce
+qui depend d'un joueur — sa recherche, ses flottes, ses defenses — est resolu
+par l'appelant (`app/models/game/combat_report.py`) avant d'entrer ici.
+
+Un camp est une liste de lignes, chacune un dict :
+
+    {'kind': 'ship' | 'defense', 'type': nom, 'count': n,
+     'attack': attaque unitaire, 'integrity': integrite unitaire,
+     'owner': identifiant du proprietaire (lu par personne ici)}
+
+`attack` et `integrity` sont deja modifiees par la recherche : `Power`
+(ciblage, IA tactique) sur l'attaque, `Resistance` (doctrine precision,
+alliages) sur l'integrite. Il n'y a pas de statistique de toucher : la
+« precision » d'une arme est ce que ces deux modificateurs en disent.
+
+Un seul engagement, simultane, sans round montre ni horloge :
+
+  * la puissance d'un camp est la somme des `attack × count` ;
+  * chaque camp encaisse toute la puissance de l'autre ;
+  * les pertes se retirent en coques ENTIERES, de la plus petite integrite a
+    la plus grande — tant que les degats restants couvrent l'integrite
+    entiere d'une coque. Ce qui ne la couvre pas est perdu : il n'y a pas de
+    demi-coque, et rien ne se reporte a un engagement suivant ;
+  * un camp sans aucune attaque qui affronte une attaque non nulle perd TOUT.
+    Une flotte civile ne s'echappe pas d'une presence armee : elle n'a rien
+    pour l'occuper pendant qu'elle fuit.
+
+Calcul en entiers : les valeurs unitaires sont arrondies une seule fois, a
+l'entree. Un flottant qui roulerait d'une ligne a l'autre ferait diverger le
+portage C# sur une coque de difference.
+
+L'issue se lit du point de vue de chaque camp, sur ce qui lui reste d'ARME
+(une ligne survivante a l'attaque non nulle) :
+
+  * victoire — il lui reste de l'arme, l'adversaire n'en a plus ;
+  * defaite  — il n'en a plus, l'adversaire si ;
+  * statu quo — les deux en gardent, ou aucun des deux.
+"""
+
+VICTORY = 'victory'
+DEFEAT = 'defeat'
+STALEMATE = 'stalemate'
+
+
+class CombatRule(object):
+
+    @staticmethod
+    def normalize(camp):
+        """
+        Les lignes d'un camp, en entiers, les lignes vides ecartees.
+
+        L'arrondi se fait ici et nulle part ailleurs : c'est l'unique endroit
+        ou un flottant devient la valeur du combat.
+        """
+        lines = []
+        for line in camp:
+            count = int(line.get('count') or 0)
+            if count <= 0:
+                continue
+            lines.append({
+                'kind': line.get('kind', 'ship'),
+                'type': line['type'],
+                'owner': line.get('owner'),
+                'count': count,
+                'attack': max(0, int(round(line.get('attack') or 0))),
+                # Une integrite nulle ferait une coque que tout detruit et que
+                # la boucle des pertes compterait sans fin : un plancher a un.
+                'integrity': max(1, int(round(line.get('integrity') or 0))),
+            })
+        return lines
+
+    @staticmethod
+    def power(lines):
+        return sum(line['attack'] * line['count'] for line in lines)
+
+    @staticmethod
+    def losses(lines, damage):
+        """
+        Les coques perdues par ligne, dans l'ordre des lignes recues.
+
+        Plus petite integrite d'abord ; a egalite, l'ordre des lignes, que
+        l'appelant rend deterministe. On s'arrete a la premiere ligne dont une
+        coque entiere n'est plus couverte : les suivantes sont au moins aussi
+        solides, aucune ne tomberait.
+        """
+        lost = [0] * len(lines)
+        order = sorted(range(len(lines)), key=lambda i: (lines[i]['integrity'], i))
+        left = damage
+        for index in order:
+            line = lines[index]
+            killed = min(line['count'], left // line['integrity'])
+            lost[index] = killed
+            left -= killed * line['integrity']
+            if killed < line['count']:
+                break
+        return lost
+
+    @staticmethod
+    def armed(lines, lost):
+        return any(line['attack'] > 0 and line['count'] - dead > 0
+                   for line, dead in zip(lines, lost))
+
+    @classmethod
+    def outcome(cls, own_armed, other_armed):
+        if own_armed and not other_armed:
+            return VICTORY
+        if other_armed and not own_armed:
+            return DEFEAT
+        return STALEMATE
+
+    @classmethod
+    def resolve(cls, camp_a, camp_b):
+        """
+        Resout un engagement.
+
+        Rend `fought` faux quand aucun des deux camps n'a d'attaque : deux
+        presences sans arme se croisent sans rien se faire. Sinon, pour chaque
+        camp : ses lignes normalisees, la puissance qu'il a portee, les pertes
+        par ligne (`lost`, aligne sur `lines`) et son issue.
+        """
+        a = cls.normalize(camp_a)
+        b = cls.normalize(camp_b)
+        power_a = cls.power(a)
+        power_b = cls.power(b)
+
+        if power_a == 0 and power_b == 0:
+            return {
+                'fought': False,
+                'a': cls._side(a, 0, [0] * len(a), STALEMATE),
+                'b': cls._side(b, 0, [0] * len(b), STALEMATE),
+            }
+
+        lost_a = ([line['count'] for line in a] if power_a == 0
+                  else cls.losses(a, power_b))
+        lost_b = ([line['count'] for line in b] if power_b == 0
+                  else cls.losses(b, power_a))
+
+        armed_a = cls.armed(a, lost_a)
+        armed_b = cls.armed(b, lost_b)
+        return {
+            'fought': True,
+            'a': cls._side(a, power_a, lost_a, cls.outcome(armed_a, armed_b)),
+            'b': cls._side(b, power_b, lost_b, cls.outcome(armed_b, armed_a)),
+        }
+
+    @staticmethod
+    def _side(lines, power, lost, outcome):
+        return {
+            'lines': lines,
+            'power': power,
+            'lost': lost,
+            'outcome': outcome,
+        }
+
+    @staticmethod
+    def losses_by_type(side):
+        """Les pertes d'un camp, sommees par type — ce que lit un rapport."""
+        totals = {}
+        for line, dead in zip(side['lines'], side['lost']):
+            if dead:
+                totals[line['type']] = totals.get(line['type'], 0) + dead
+        return totals

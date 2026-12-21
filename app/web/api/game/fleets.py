@@ -35,7 +35,15 @@ def _own_fleet(fleet_id):
     Restreinte a son proprietaire des la requete : une flotte qui n'est pas la
     sienne doit rester introuvable, et non refusee — repondre 403 apprendrait
     au joueur qu'elle existe.
+
+    Les arrivees echues se rattrapent AVANT de la chercher : une flotte
+    detruite a son arrivee doit repondre 404, et non recevoir un ordre — ou
+    un voyage — sur un etat d'avant le combat.
     """
+    # Valide tout de suite : une route qui ne valide pas d'elle-meme (une
+    # simple lecture) perdrait sinon le combat, rejoue a la lecture suivante.
+    if Fleet.catch_up_arrivals():
+        db.session.commit()
     fleet = Fleet.get(id=fleet_id, user=current_user.get())
     if fleet is None:
         raise NotFoundError("Fleet does not exist")

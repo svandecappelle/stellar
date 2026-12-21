@@ -9,6 +9,10 @@ from app.models.base import Base
 
 
 class ShipType(enum.Enum):
+    # `attack` est ce qu'une coque inflige en un engagement, avant recherche —
+    # voir `app/models/game/combat.py`. Zero pour les coques civiles (colonie,
+    # cargo, plateforme) : elles ne tirent pas, et c'est ce qui les fait perir
+    # face a une presence armee. Le satellite de defense combat comme une coque.
     DefenseSatellite = {
         "name": "DefenseSatellite",
         "base_cost": {
@@ -19,6 +23,7 @@ class ShipType(enum.Enum):
             "population": 1
         },
         "integrity": 2000,
+        "attack": 400,
         "requirements": {
             "technologies": {
                 "ciblage": 1
@@ -35,6 +40,7 @@ class ShipType(enum.Enum):
             "population": 1
         },
         "integrity": 2000,
+        "attack": 500,
         "requirements": {}
     }
     Interceptor = {
@@ -48,6 +54,7 @@ class ShipType(enum.Enum):
             "population": 1
         },
         "integrity": 12000,
+        "attack": 1500,
         "requirements": {
             "technologies": {
                 "coques_renforcees": 1
@@ -65,6 +72,7 @@ class ShipType(enum.Enum):
             "population": 3
         },
         "integrity": 27000,
+        "attack": 4000,
         "requirements": {
             "technologies": {
                 "blindage_composite": 1
@@ -83,6 +91,7 @@ class ShipType(enum.Enum):
             "population": 5
         },
         "integrity": 60000,
+        "attack": 9000,
         "requirements": {
             "technologies": {
                 "artillerie_lourde": 1
@@ -102,6 +111,7 @@ class ShipType(enum.Enum):
             "population": 20
         },
         "integrity": 120000,
+        "attack": 20000,
         # Le vaisseau-mere et la station etaient constructibles des la premiere
         # heure : les deux coques les plus lourdes du jeu ne demandaient rien.
         # C'est le deblocage que la percee `Antimatiere` porte dans l'arbre.
@@ -124,6 +134,7 @@ class ShipType(enum.Enum):
             "population": 25
         },
         "integrity": 10000000,
+        "attack": 60000,
         "requirements": {
             "technologies": {
                 "antimatiere": 1,
@@ -147,6 +158,7 @@ class ShipType(enum.Enum):
             "population": 40
         },
         "integrity": 4000,
+        "attack": 0,
         "requirements": {
             "technologies": {
                 "poussee_chimique": 1
@@ -168,6 +180,7 @@ class ShipType(enum.Enum):
             "population": 8
         },
         "integrity": 5000,
+        "attack": 0,
         "requirements": {
             "technologies": {
                 "convoyeurs": 1
@@ -189,6 +202,7 @@ class ShipType(enum.Enum):
             "population": 5
         },
         "integrity": 8000,
+        "attack": 0,
         "requirements": {
             "technologies": {
                 "moulage_sous_vide": 1
